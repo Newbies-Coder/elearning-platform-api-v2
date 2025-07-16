@@ -192,39 +192,39 @@ export class AuthService {
     }
   }
 
-  async refreshToken({ refreshToken, ip, userAgent }: RefreshTokenBodyType & { userAgent: string; ip: string }) {
-    try {
-      const { userId, email } = await this.tokenService.verifyRefreshToken(refreshToken)
+  // async refreshToken({ refreshToken, ip, userAgent }: RefreshTokenBodyType & { userAgent: string; ip: string }) {
+  //   try {
+  //     const { userId, email } = await this.tokenService.verifyRefreshToken(refreshToken)
 
-      await this.prismaService.refreshToken.findUniqueOrThrow({
-        where: { token: refreshToken },
-      })
+  //     await this.prismaService.refreshToken.findUniqueOrThrow({
+  //       where: { token: refreshToken },
+  //     })
 
-      await this.prismaService.refreshToken.delete({
-        where: { token: refreshToken },
-      })
+  //     await this.prismaService.refreshToken.delete({
+  //       where: { token: refreshToken },
+  //     })
 
-      const user = await this.prismaService.user.findUnique({
-        where: { id: +userId },
-      })
+  //     const user = await this.prismaService.user.findUnique({
+  //       where: { id: +userId },
+  //     })
 
-      if (!user) {
-        throw new NotFoundException('User not found')
-      }
+  //     if (!user) {
+  //       throw new NotFoundException('User not found')
+  //     }
 
-      const newTokens = await this.generateAccessAndRefreshToken({
-        userId: +userId,
-        email,
-      })
+  //     const newTokens = await this.generateAccessAndRefreshToken({
+  //       userId: +userId,
+  //       email,
+  //     })
 
-      return newTokens
-    } catch (error) {
-      if (isNotFoundPrismaError(error)) {
-        throw new UnauthorizedException('Refresh token has been revoked or does not exist')
-      }
-      throw new UnauthorizedException()
-    }
-  }
+  //     return newTokens
+  //   } catch (error) {
+  //     if (isNotFoundPrismaError(error)) {
+  //       throw new UnauthorizedException('Refresh token has been revoked or does not exist')
+  //     }
+  //     throw new UnauthorizedException()
+  //   }
+  // }
 
   // async logout(body: { refreshToken: string }): Promise<any> {
   //   try {
