@@ -3,9 +3,13 @@ import { UserSchema } from 'src/shared/models/shared-user.model.'
 import { z } from 'zod'
 
 // === Register schema ===
+
+
+// Trong body truyền thiếu vs không cần truyền roleId đâu em nó và db query mà ;))
+
 export const RegisterBodySchema = UserSchema.pick({
   email: true,
-  name: true,
+  fullname: true,
   password: true,
   phoneNumber: true,
 })

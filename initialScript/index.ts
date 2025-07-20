@@ -42,7 +42,7 @@ const createAdminUser = async (prisma: PrismaService, hashingService: HashingSer
     data: {
       email: envConfig.adminEmail,
       password: hashedPassword,
-      name: envConfig.adminName,
+      fullname: envConfig.adminName,
       phoneNumber: envConfig.adminPhone,
       roleId: adminRole.id,
     },

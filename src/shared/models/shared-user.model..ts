@@ -5,7 +5,7 @@ import { UserStatus } from '../constants/auth.constant'
 export const UserSchema = z.object({
   id: z.number(),
   email: z.string().email(),
-  name: z
+  fullname: z
     .string()
     .min(1, { message: 'Name is required' })
     .max(100, { message: 'Name must be at most 100 characters long' }),
@@ -19,7 +19,7 @@ export const UserSchema = z.object({
     .max(15, { message: 'Phone number must be at most 15 characters long' }),
   avatar: z.string().nullable(),
   totpSecret: z.string().nullable(),
-  status: z.enum([UserStatus.ACTIVE, UserStatus.INACTIVE, UserStatus.BLOCKED]),
+  status: z.enum([UserStatus.ACTIVE, UserStatus.INACTIVE, UserStatus.BLOCKED, UserStatus.SUSPENDED]),
   roleId: z.number().positive(),
   createdById: z.number().nullable(),
   updatedById: z.number().nullable(),

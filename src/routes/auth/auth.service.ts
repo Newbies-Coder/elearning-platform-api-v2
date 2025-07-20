@@ -1,7 +1,6 @@
 import {
   ConflictException,
   Injectable,
-  NotFoundException,
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common'
@@ -18,6 +17,7 @@ import { envConfig } from 'src/shared/config'
 import { TypeVerifycationCode } from 'src/shared/constants/auth.constant'
 import { EmailService } from 'src/shared/services/email.service'
 import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
+import { PrismaService } from 'src/shared/services/prisma.service'
 
 @Injectable()
 export class AuthService {
@@ -28,13 +28,15 @@ export class AuthService {
     private readonly authRepository: AuthRepository,
     private readonly shareUserRepository: SharedUserRepository,
     private readonly emailService: EmailService,
+    private readonly prismaService: PrismaService,
   ) {}
 
   async register(createAuthDto: RegisterBodyType) {
     try {
-      // Checking verification code
+      // Verify the OTP code
       const verifycationCode = await this.authRepository.findVerificationCodeByEmailAndType({
         email: createAuthDto.email,
+        // This is the code sent via email
         code: createAuthDto.code,
         type: TypeVerifycationCode.REGISTER,
       })
@@ -56,13 +58,15 @@ export class AuthService {
           },
         ])
       }
+
       const clientRoleId = await this.rolesService.getClientRoleId()
-      const { email, password, name, phoneNumber } = createAuthDto
+      const { email, password, fullname, phoneNumber } = createAuthDto
       const hashedPassword = await this.hashingService.hashPassword(password)
+      // This part was missing previously
       return await this.authRepository.createUser({
         email,
         password: hashedPassword,
-        name,
+        fullname,
         phoneNumber,
         roleId: clientRoleId,
       })
@@ -86,8 +90,10 @@ export class AuthService {
           path: 'email',
         })
       }
+
       const code = generateOTP()
       const expiresAt = addMilliseconds(new Date(), ms(envConfig.otpExpiresIn)) // 5 minutes expiration time
+
       const verificationCode = await this.authRepository.createVerificationCode({
         email: body.email,
         code,
@@ -95,7 +101,7 @@ export class AuthService {
         expiresAt,
       })
 
-      const { error } = await this.emailService.sendOTPEmail({
+      const { error } = await this.emailService.sendOtpEmail({
         email: body.email,
         code,
       })
@@ -107,7 +113,7 @@ export class AuthService {
         })
       }
 
-      return verificationCode
+      return { message: 'OTP sent successfully' }
     } catch (error) {
       if (isUniqueConstraintPrismaError(error)) {
         throw new ConflictException(`User with email ${body.email} not exists in systems.`)
@@ -192,55 +198,74 @@ export class AuthService {
     }
   }
 
-  // async refreshToken({ refreshToken, ip, userAgent }: RefreshTokenBodyType & { userAgent: string; ip: string }) {
-  //   try {
-  //     const { userId, email } = await this.tokenService.verifyRefreshToken(refreshToken)
+  async refreshToken({ refreshToken, userAgent, ip }: RefreshTokenBodyType & { userAgent: string; ip: string }) {
+    try {
+      // 1. Verify if the refresh token is valid
+      const { userId, email } = await this.tokenService.verifyRefreshToken(refreshToken)
 
-  //     await this.prismaService.refreshToken.findUniqueOrThrow({
-  //       where: { token: refreshToken },
-  //     })
+      // 2. Check if the token exists in the database
+      const refreshTokenInDb = await this.authRepository.findUniqueRefreshTokenIncludeUserRole(refreshToken)
+      if (!refreshTokenInDb) {
+        throw new UnauthorizedException('Refresh token has been revoked or does not exist')
+      }
 
-  //     await this.prismaService.refreshToken.delete({
-  //       where: { token: refreshToken },
-  //     })
+      // 3. Update device information
+      const {
+        deviceId,
+        user: {
+          roleId,
+          role: { name: roleName },
+        },
+      } = refreshTokenInDb
+      const $updateDevice = this.authRepository.udpateDevice(deviceId, {
+        userAgent,
+        ip,
+        lastActive: new Date(),
+      })
 
-  //     const user = await this.prismaService.user.findUnique({
-  //       where: { id: +userId },
-  //     })
+      // 4. Delete the old refresh token
+      const $deleteRefreshToken = this.authRepository.deleteRefreshToken(refreshToken)
 
-  //     if (!user) {
-  //       throw new NotFoundException('User not found')
-  //     }
+      // 5. Generate new access and refresh tokens
+      const newTokens = this.generateAccessAndRefreshToken({
+        userId: +userId,
+        email,
+        deviceId,
+        roleId,
+        roleName,
+      })
 
-  //     const newTokens = await this.generateAccessAndRefreshToken({
-  //       userId: +userId,
-  //       email,
-  //     })
+      const [, , tokens] = await Promise.all([$updateDevice, $deleteRefreshToken, newTokens])
+      return tokens
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error
+      }
+      throw new UnauthorizedException()
+    }
+  }
 
-  //     return newTokens
-  //   } catch (error) {
-  //     if (isNotFoundPrismaError(error)) {
-  //       throw new UnauthorizedException('Refresh token has been revoked or does not exist')
-  //     }
-  //     throw new UnauthorizedException()
-  //   }
-  // }
+  async logout({ refreshToken }: RefreshTokenBodyType): Promise<{ message: string }> {
+    try {
+      // 1. Verify if the refresh token is valid
+      await this.tokenService.verifyRefreshToken(refreshToken)
 
-  // async logout(body: { refreshToken: string }): Promise<any> {
-  //   try {
-  //     const { refreshToken } = body
+      // 2. Delete the old refresh token
+      const $deleteRefreshToken = await this.authRepository.deleteRefreshToken(refreshToken)
 
-  //     await this.tokenService.verifyToken(refreshToken, JwtType.refreshToken)
-
-  //     await this.prismaService.refreshToken.delete({
-  //       where: { token: refreshToken },
-  //     })
-  //     return { message: 'Logout successfuly' }
-  //   } catch (error) {
-  //     if (isNotFoundPrismaError(error)) {
-  //       throw new UnauthorizedException('Refresh token has been revoked or does not exist')
-  //     }
-  //     throw new UnauthorizedException()
-  //   }
-  // }
+      // 3. Update device status
+      await this.authRepository.udpateDevice($deleteRefreshToken.deviceId, {
+        isActive: false,
+      })
+      return { message: 'Logout successfuly' }
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error
+      }
+      if (isNotFoundPrismaError(error)) {
+        throw new UnauthorizedException('Refresh token has been revoked or does not exist')
+      }
+      throw new UnauthorizedException()
+    }
+  }
 }

@@ -24,6 +24,7 @@ export const UserStatus = {
   ACTIVE: 'ACTIVE',
   INACTIVE: 'INACTIVE',
   BLOCKED: 'BLOCKED',
+  SUSPENDED: 'SUSPENDED',
 } as const
 
 export const TypeVerifycationCode = {
