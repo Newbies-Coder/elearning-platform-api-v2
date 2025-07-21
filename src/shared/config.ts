@@ -47,6 +47,16 @@ const EnvSchema = z.object({
   ADMIN_PHONE: z.string().min(10, { message: 'ADMIN_PHONE must be at least 10 characters long' }),
   OTP_EXPIRES_IN: z.string().default('5m'),
   RESEND_API_KEY: z.string(),
+  OTP_EMAIL: z.string(),
+  OTP_EMAIL_PASSWORD: z.string(),
+  OTP_EMAIL_NAME: z.string(),
+  EMAIL_HOST: z.string(),
+  EMAIL_PORT: z
+    .string()
+    .transform(Number)
+    .refine((val) => !isNaN(val), {
+      message: 'PORT must be a number',
+    }),
 })
 
 // Parse and validate process.env
@@ -74,4 +84,9 @@ export const envConfig = {
   adminPhone: parsedEnv.data.ADMIN_PHONE,
   otpExpiresIn: parsedEnv.data.OTP_EXPIRES_IN,
   resendApiKey: parsedEnv.data.RESEND_API_KEY,
+  otpEmail: parsedEnv.data.OTP_EMAIL,
+  otpEmailPassword: parsedEnv.data.OTP_EMAIL_PASSWORD,
+  otpEmailName: parsedEnv.data.OTP_EMAIL_NAME,
+  emailHost: parsedEnv.data.EMAIL_HOST,
+  emailPort: parsedEnv.data.EMAIL_PORT,
 }

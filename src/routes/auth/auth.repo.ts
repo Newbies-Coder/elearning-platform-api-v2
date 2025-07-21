@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { UserType } from 'src/shared/models/shared-user.model.'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { RoleType, VerificationCodeType } from './auth.model'
+import { RefreshTokenType, RoleType, VerificationCodeType } from './auth.model'
 import { TypeVerifycationCodeType } from 'src/shared/constants/auth.constant'
 import { DeviceType } from './dto/auth.dto'
 
@@ -9,8 +9,15 @@ import { DeviceType } from './dto/auth.dto'
 export class AuthRepository {
   constructor(private readonly prismaService: PrismaService) {}
 
+  /**
+   * Creates a new user with the given details.
+   * Used during the registration process.
+   *
+   * @param user - User data including email, full name, password, phone number, and role ID
+   * @returns Promise resolving to the created user without sensitive fields (password, totpSecret)
+   */
   async createUser(
-    user: Pick<UserType, 'email' | 'name' | 'password' | 'phoneNumber' | 'roleId'>,
+    user: Pick<UserType, 'email' | 'fullname' | 'password' | 'phoneNumber' | 'roleId'>,
   ): Promise<Omit<UserType, 'password' | 'totpSecret'>> {
     return await this.prismaService.user.create({
       data: user,
@@ -21,6 +28,13 @@ export class AuthRepository {
     })
   }
 
+  /**
+   * Creates or updates a verification code associated with an email.
+   * If a code already exists for the email, it updates the code and expiration.
+   *
+   * @param payload - Data containing email, code, type, and expiration time
+   * @returns Promise resolving to the created or updated verification code
+   */
   async createVerificationCode(
     payload: Pick<VerificationCodeType, 'email' | 'code' | 'type' | 'expiresAt'>,
   ): Promise<VerificationCodeType> {
@@ -37,6 +51,13 @@ export class AuthRepository {
     })
   }
 
+  /**
+   * Finds a verification code based on email, code, and type, or by ID/email only.
+   * Used to validate OTP during registration or login.
+   *
+   * @param uniqueValue - Object containing email, or id, or full match for email+code+type
+   * @returns Promise resolving to the verification code or null if not found
+   */
   findVerificationCodeByEmailAndType(
     uniqueValue: { email: string } | { id: number } | { email: string; code: string; type: TypeVerifycationCodeType },
   ): Promise<VerificationCodeType | null> {
@@ -45,12 +66,25 @@ export class AuthRepository {
     })
   }
 
+  /**
+   * Creates a new refresh token record in the database.
+   * Used when issuing a new refresh token to a user.
+   *
+   * @param data - Includes userId, token string, expiration date, and device ID
+   */
   async createRefreshToken(data: { userId: number; token: string; expiresAt: Date; deviceId: number }) {
     await this.prismaService.refreshToken.create({
       data,
     })
   }
 
+  /**
+   * Creates a new device record associated with a user.
+   * Used to track login sessions and device activity.
+   *
+   * @param data - Includes userId, user agent, IP address, and optionally lastActive or isActive status
+   * @returns Promise resolving to the created device
+   */
   createDevice(
     data: Pick<DeviceType, 'userId' | 'userAgent' | 'ip'> & Partial<Pick<DeviceType, 'lastActive' | 'isActive'>>,
   ) {
@@ -59,6 +93,13 @@ export class AuthRepository {
     })
   }
 
+  /**
+   * Finds a user and their associated role by a unique identifier (email or ID).
+   * Commonly used during login to retrieve user-role pair.
+   *
+   * @param uniqueObject - Object with either email or ID
+   * @returns Promise resolving to user with role or null if not found
+   */
   async findUniqueUserIncludeRole(
     uniqueObject: { email: string } | { id: number },
   ): Promise<(UserType & { role: RoleType }) | null> {
@@ -67,6 +108,78 @@ export class AuthRepository {
       include: {
         role: true,
       },
+    })
+  }
+
+  /**
+   * Finds a unique refresh token by token string and includes the associated user's role information.
+   * This function is essential for token validation and authorization processes.
+   *
+   * @param token - The refresh token string to search for
+   * @returns Promise resolving to refresh token with user and role data, or null if not found
+   */
+  async findUniqueRefreshTokenIncludeUserRole(token: string): Promise<
+    | (RefreshTokenType & {
+        user: UserType & {
+          role: RoleType
+        }
+      })
+    | null
+  > {
+    if (!token || typeof token !== 'string' || token.trim().length === 0) {
+      throw new Error('Token parameter must be a non-empty string')
+    }
+
+    return await this.prismaService.refreshToken.findUnique({
+      where: {
+        token: token.trim(),
+      },
+      include: {
+        user: {
+          include: {
+            role: true,
+          },
+        },
+      },
+    })
+  }
+
+  /**
+   * Deletes a specific refresh token by token string.
+   * Used for logout functionality and token cleanup.
+   *
+   * @param token - The refresh token string to delete
+   * @returns Promise resolving to the deleted token data, or null if not found
+   */
+  async deleteRefreshToken(token: string): Promise<RefreshTokenType> {
+    // Validate input parameter
+    if (!token || typeof token !== 'string' || token.trim().length === 0) {
+      throw new Error('Token parameter must be a non-empty string')
+    }
+
+    // Delete the token
+    const deletedToken = await this.prismaService.refreshToken.delete({
+      where: {
+        token: token.trim(),
+      },
+    })
+
+    return deletedToken
+  }
+
+  /**
+   * Updates a specific device record.
+   *
+   * @param deviceId - The ID of the device to update
+   * @param data - The data to update the device with
+   * @returns Promise resolving to the updated device data
+   */
+  async udpateDevice(deviceId: number, data: Partial<DeviceType>) {
+    return await this.prismaService.device.update({
+      where: {
+        id: deviceId,
+      },
+      data,
     })
   }
 }
