@@ -50,6 +50,13 @@ const EnvSchema = z.object({
   OTP_EMAIL: z.string(),
   OTP_EMAIL_PASSWORD: z.string(),
   OTP_EMAIL_NAME: z.string(),
+  EMAIL_HOST: z.string(),
+  EMAIL_PORT: z
+    .string()
+    .transform(Number)
+    .refine((val) => !isNaN(val), {
+      message: 'PORT must be a number',
+    }),
 })
 
 // Parse and validate process.env
@@ -79,5 +86,7 @@ export const envConfig = {
   resendApiKey: parsedEnv.data.RESEND_API_KEY,
   otpEmail: parsedEnv.data.OTP_EMAIL,
   otpEmailPassword: parsedEnv.data.OTP_EMAIL_PASSWORD,
-  otpEmailName: parsedEnv.data.OTP_EMAIL_NAME
+  otpEmailName: parsedEnv.data.OTP_EMAIL_NAME,
+  emailHost: parsedEnv.data.EMAIL_HOST,
+  emailPort: parsedEnv.data.EMAIL_PORT,
 }

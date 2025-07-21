@@ -24,6 +24,9 @@
 import { Injectable } from '@nestjs/common'
 import * as nodemailer from 'nodemailer'
 import { envConfig } from '../config'
+import { render } from '@react-email/components'
+import OTPEmail from 'emails/otp'
+import React from 'react'
 
 @Injectable()
 export class EmailService {
@@ -31,22 +34,23 @@ export class EmailService {
 
   constructor() {
     this.transporter = nodemailer.createTransport({
-      host: 'smtp.gmail.com',
-      port: 465, 
-      secure: true, 
+      host: envConfig.emailHost,
+      port: envConfig.emailPort,
+      secure: true,
       auth: {
         user: envConfig.otpEmail,
         pass: envConfig.otpEmailPassword,
       },
       tls: {
-        rejectUnauthorized: false, 
+        rejectUnauthorized: false,
       },
     })
   }
 
   async sendOtpEmail(payload: { email: string; code: string }) {
-    const subject = 'Your OTP Code'
-    const htmlContent = `<p>Your verification code is: <strong>${payload.code}</strong></p>`
+    const subject = 'Elearning - Xác thực Email'
+
+    const htmlContent = await render(<OTPEmail code={payload.code} title={subject} />)
 
     const mailOptions = {
       from: {
@@ -58,11 +62,6 @@ export class EmailService {
       html: htmlContent,
     }
 
-    try {
-      const info = await this.transporter.sendMail(mailOptions)
-      return info
-    } catch (error) {
-      throw error
-    }
+    return await this.transporter.sendMail(mailOptions)
   }
 }

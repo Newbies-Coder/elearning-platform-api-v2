@@ -13,23 +13,27 @@ export default function OTPEmail({ code, title }: OTPEmailProps) {
         <title>{title}</title>
       </Head>
       <Body style={main}>
-        <Preview>Xác thực email MovieStream</Preview>
+        <Preview>Mã xác thực từ nền tảng học trực tuyến Elearning</Preview>
         <Container style={container}>
           <Section style={coverSection}>
             <Section style={headerSection}>
-              <Text style={brandText}>Online Movie Platform</Text>
+              <Text style={brandText}>Elearning - Nền tảng học trực tuyến</Text>
             </Section>
             <Section style={contentSection}>
-              <Heading style={h1}>🎬 Xác thực địa chỉ email của bạn</Heading>
-              <Text style={mainText}>Nhập mã xác thực để hoàn tất đăng ký tài khoản:</Text>
+              <Heading style={h1}>📚 Xác thực địa chỉ email của bạn</Heading>
+              <Text style={mainText}>
+                Cảm ơn bạn đã đăng ký học tập trên hệ thống Elearning! Vui lòng nhập mã xác thực bên dưới để hoàn tất quá trình đăng ký và bắt đầu học ngay.
+              </Text>
               <Section style={codeContainer}>
                 <Text style={codeText}>{code}</Text>
               </Section>
-              <Text style={validityText}>Mã có hiệu lực trong 10 phút</Text>
+              <Text style={validityText}>🔐 Mã xác thực có hiệu lực trong 10 phút</Text>
             </Section>
             <Hr style={divider} />
             <Section style={footerSection}>
-              <Text style={footerText}>© OnlineStream. Nền tảng xem phim trực tuyến hàng đầu Việt Nam.</Text>
+              <Text style={footerText}>
+                © Elearning.vn. Giúp bạn tiếp cận kiến thức dễ dàng mọi lúc, mọi nơi. Học tập không giới hạn!
+              </Text>
             </Section>
           </Section>
         </Container>
@@ -38,10 +42,10 @@ export default function OTPEmail({ code, title }: OTPEmailProps) {
   )
 }
 
-OTPEmail.PreviewProps = {
-  code: '596853',
-  title: 'MovieStream - Xác thực Email',
-} satisfies OTPEmailProps
+// OTPEmail.PreviewProps = {
+//   code: '596853',
+//   title: 'MovieStream - Xác thực Email',
+// } satisfies OTPEmailProps
 
 const main = {
   backgroundColor: '#f5f5f5',
