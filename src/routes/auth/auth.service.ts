@@ -1,9 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-  UnprocessableEntityException,
-} from '@nestjs/common'
+import { ConflictException, Injectable, UnauthorizedException, UnprocessableEntityException } from '@nestjs/common'
 import { HashingService } from 'src/shared/services/hashing.service'
 import { TokenService } from 'src/shared/services/token.service'
 import { generateOTP, isNotFoundPrismaError, isUniqueConstraintPrismaError } from 'src/shared/helper'
@@ -18,6 +13,8 @@ import { TypeVerifycationCode } from 'src/shared/constants/auth.constant'
 import { EmailService } from 'src/shared/services/email.service'
 import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
 import { PrismaService } from 'src/shared/services/prisma.service'
+import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
+import { v4 as uuidv4 } from 'uuid'
 
 @Injectable()
 export class AuthService {
@@ -30,7 +27,71 @@ export class AuthService {
     private readonly emailService: EmailService,
     private readonly prismaService: PrismaService,
   ) {}
+  /**
+   * Create new user from OAuth provider data
+   */
+  async createOAuthUserIfNotExist(email: string, name?: string, avatar?: string) {
+    const existing = await this.authRepository.findUniqueUserIncludeRole({ email })
+    if (existing) return existing
 
+    const clientRoleId = await this.rolesService.getClientRoleId()
+    const hashedPassword = await this.hashingService.hashPassword(uuidv4())
+
+    return this.authRepository.createUserInCludeRole({
+      email,
+      password: hashedPassword,
+      fullname: name ?? DEFAULT_OAUTH_VALUES.FULL_NAME,
+      phoneNumber: DEFAULT_OAUTH_VALUES.PHONE_NUMBER,
+      roleId: clientRoleId,
+      avatar: avatar ?? DEFAULT_OAUTH_VALUES.AVATAR,
+    })
+  }
+  /**
+   * Registers a device for the given user.
+   * If a device with the same userAgent and IP already exists for the user,
+   * it updates the device's lastActive timestamp and marks it as active.
+   * Otherwise, it creates a new device record.
+   *
+   * @param userId - The ID of the user logging in
+   * @param userAgent - The user agent string from the client
+   * @param ip - The IP address of the client
+   * @returns The existing or newly created device
+   */
+  async registerDevice(userId: number, userAgent: string, ip: string) {
+    // Check if device already exists based on userId, userAgent, and IP
+    const existingDevice = await this.authRepository.findDeviceByUserAgentAndIp(userId, userAgent, ip)
+
+    if (existingDevice) {
+      // Update lastActive timestamp and mark device as active
+      await this.authRepository.udpateDevice(existingDevice.id, {
+        lastActive: new Date(),
+        isActive: true,
+      })
+
+      return existingDevice
+    }
+
+    // Create a new device if no match found
+    return this.authRepository.createDevice({
+      userId,
+      userAgent,
+      ip,
+      lastActive: new Date(),
+      isActive: true,
+    })
+  }
+  /**
+   * Deletes all refresh tokens for a specific user and device.
+   * This is used to ensure that only one valid refresh token exists per device.
+   *
+   * @param userId - ID of the user
+   * @param deviceId - ID of the device
+   * @returns Promise resolving to the count of deleted refresh tokens
+   */
+  async deleteRefreshTokensForDevice(userId: number, deviceId: number) {
+    return await this.authRepository.deleteOldRefreshTokens(userId, deviceId)
+  }
+  
   async register(createAuthDto: RegisterBodyType) {
     try {
       // Verify the OTP code

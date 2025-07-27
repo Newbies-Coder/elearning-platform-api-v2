@@ -4,7 +4,6 @@ import { z } from 'zod'
 
 // === Register schema ===
 
-
 // Trong body truyền thiếu vs không cần truyền roleId đâu em nó và db query mà ;))
 
 export const RegisterBodySchema = UserSchema.pick({
@@ -104,6 +103,17 @@ export const RefreshTokenSchema = z.object({
   expiresAt: z.date(),
   createdAt: z.date(),
 })
+// === Google Authentication State schema ===
+export const AuthStateSchema = DeviceSchema.pick({
+  userAgent: true,
+  ip: true,
+}).strict()
+
+export const OAuthCallbackQuerySchema = z.object({
+  code: z.string(),
+  state: z.string(),
+})
+
 
 export const LogoutBodySchema = RefreshTokenBodySchema
 
@@ -119,3 +129,5 @@ export type DeviceType = z.infer<typeof DeviceSchema>
 export type RoleType = z.infer<typeof RoleSchema>
 export type RefreshTokenType = z.infer<typeof RefreshTokenSchema>
 export type LogoutBodyType = RefreshTokenBodyType
+export type AuthStateType = z.infer<typeof AuthStateSchema>
+

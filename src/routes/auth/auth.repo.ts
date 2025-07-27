@@ -182,4 +182,48 @@ export class AuthRepository {
       data,
     })
   }
+
+  async createUserInCludeRole(
+    user: Pick<UserType, 'email' | 'fullname' | 'password' | 'phoneNumber' | 'roleId' | 'avatar'>,
+  ): Promise<UserType & { role: RoleType }> {
+    return await this.prismaService.user.create({
+      data: user,
+      include: {
+        role: true,
+      },
+    })
+  }
+  /**
+   * Deletes all refresh tokens associated with a specific user and device.
+   * Used to ensure only one valid refresh token exists per device.
+   *
+   * @param userId - ID of the user
+   * @param deviceId - ID of the device
+   * @returns Promise resolving to the count of deleted refresh tokens
+   */
+  async deleteOldRefreshTokens(userId: number, deviceId: number): Promise<{ count: number }> {
+    return await this.prismaService.refreshToken.deleteMany({
+      where: {
+        userId,
+        deviceId,
+      },
+    })
+  }
+  /**
+   * Finds an existing device by user ID, user agent, and IP address.
+   *
+   * @param userId - The user's ID
+   * @param userAgent - The user agent string to match
+   * @param ip - The IP address to match
+   * @returns A device record if found, otherwise null
+   */
+  async findDeviceByUserAgentAndIp(userId: number, userAgent: string, ip: string) {
+    return this.prismaService.device.findFirst({
+      where: {
+        userId,
+        userAgent,
+        ip,
+      },
+    })
+  }
 }
