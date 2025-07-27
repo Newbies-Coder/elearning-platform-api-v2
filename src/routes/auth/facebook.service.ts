@@ -49,7 +49,7 @@ export class FacebookService {
       fbUser.picture?.data?.url ?? DEFAULT_OAUTH_VALUES.AVATAR,
     )
 
-    // Step 6: Register or update device info
+    // Step 6: Register or update device info 
     const device = await this.authService.registerDevice(user.id, userAgent, ip)
 
     // Step 7: Clear old refresh tokens for this device
