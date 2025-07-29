@@ -19,7 +19,8 @@ import { Response } from 'express'
 import { envConfig } from 'src/shared/config'
 import { FacebookService } from './facebook.service'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
-
+import { AuthError } from 'src/shared/constants/auth-error.enum'
+import { handleOAuthCallback } from 'src/shared/helper/oauth.helper'
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -70,24 +71,42 @@ export class AuthController {
   async logout(@Body() body: LogoutBodyDTO) {
     return await this.authService.logout(body)
   }
+  /**
+   * Generates the Google OAuth authorization URL.
+   *
+   * @param userAgent - The client's user agent string.
+   * @param ip - The client's IP address.
+   * @returns The authorization URL.
+   */
+
   @Get('google')
   @IsPublic()
   async getGoogleAuthUrl(@UserAgent() userAgent: string, @Ip() ip: string) {
     return await this.googleService.getAuthorizationUrl({ userAgent, ip })
   }
+  /**
+   * Handles the Google OAuth callback, exchanging the authorization code for tokens.
+   *
+   * @param code - The authorization code from Google.
+   * @param state - The state parameter for CSRF protection.
+   * @param res - The HTTP response object for redirecting.
+   * @returns Redirects to the client with access and refresh tokens or an error message.
+   */
   @Get('google/callback')
   @IsPublic()
   @HttpCode(HttpStatus.OK)
+  /**
+   * Handles the Google OAuth callback, exchanging code for tokens.
+   * Redirects with token or error message.
+   */
   async googleCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
-    const redirectUrl = new URL(envConfig.googleClientRedirectUri)
-
-    try {
-      const { accessToken, refreshToken } = await this.googleService.googleCallback({ code, state })
-      redirectUrl.searchParams.set('accessToken', accessToken)
-      redirectUrl.searchParams.set('refreshToken', refreshToken)
-    } catch (error) {
-      redirectUrl.searchParams.set('errorMessage', ERROR_MESSAGE.AUTH.GOOGLE_LOGIN_FAILED)
-    }
+    const redirectUrl = await handleOAuthCallback(
+      this.googleService,
+      new URL(envConfig.googleClientRedirectUri),
+      code,
+      state,
+      AuthError.GOOGLE_LOGIN_FAILED,
+    )
 
     return res.redirect(redirectUrl.toString())
   }

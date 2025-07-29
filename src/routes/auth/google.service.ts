@@ -22,6 +22,9 @@ export class GoogleService {
       envConfig.googleRedirectUrl,
     )
   }
+  async handleCallback(params: { code: string; state: string }) {
+    return await this.googleCallback(params)
+  }
   /**
    * Generate Google OAuth2 authorization URL
    * @param {GoogleAuthStateType} payload - Object containing client `userAgent` and `ip` for state tracking
