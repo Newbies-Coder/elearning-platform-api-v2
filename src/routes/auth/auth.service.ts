@@ -1,4 +1,11 @@
-import { ConflictException, Injectable, UnauthorizedException, UnprocessableEntityException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  InternalServerErrorException,
+  UnauthorizedException,
+  UnprocessableEntityException,
+} from '@nestjs/common'
 import { HashingService } from 'src/shared/services/hashing.service'
 import { TokenService } from 'src/shared/services/token.service'
 import { generateOTP, isNotFoundPrismaError, isUniqueConstraintPrismaError } from 'src/shared/helper'
@@ -12,6 +19,7 @@ import { envConfig } from 'src/shared/config'
 import { TypeVerifycationCode } from 'src/shared/constants/auth.constant'
 import { EmailService } from 'src/shared/services/email.service'
 import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
+import { PrismaService } from 'src/shared/services/prisma.service'
 import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -24,6 +32,7 @@ export class AuthService {
     private readonly authRepository: AuthRepository,
     private readonly shareUserRepository: SharedUserRepository,
     private readonly emailService: EmailService,
+    private readonly prismaService: PrismaService,
   ) {}
   /**
    * Creates a new user from OAuth provider data if they don’t already exist.
@@ -38,20 +47,41 @@ export class AuthService {
    */
 
   async createOAuthUserIfNotExist(email: string, name?: string, avatar?: string) {
-    const existing = await this.authRepository.findUniqueUserIncludeRole({ email })
-    if (existing) return existing
+    try {
+      const existing = await this.authRepository.findUniqueUserIncludeRole({ email })
+      if (existing) return existing
+      return this.prismaService.$transaction(async (prisma) => {
+        const clientRoleId = await this.rolesService.getClientRoleId()
+        const roleExists = await prisma.role.findUnique({ where: { id: clientRoleId } })
+        if (!roleExists) {
+          throw new BadRequestException('Client role does not exist')
+        }
 
-    const clientRoleId = await this.rolesService.getClientRoleId()
-    const hashedPassword = await this.hashingService.hashPassword(uuidv4())
+        const hashedPassword = await this.hashingService.hashPassword(uuidv4())
+        const defaults = envConfig.oauthDefaults
 
-    return this.authRepository.createUserWithRole({
-      email,
-      password: hashedPassword,
-      fullname: name ?? DEFAULT_OAUTH_VALUES.FULL_NAME,
-      phoneNumber: DEFAULT_OAUTH_VALUES.PHONE_NUMBER,
-      roleId: clientRoleId,
-      avatar: avatar ?? DEFAULT_OAUTH_VALUES.AVATAR,
-    })
+        return prisma.user.create({
+          data: {
+            email,
+            password: hashedPassword,
+            fullname: name ?? defaults.FULL_NAME,
+            phoneNumber: defaults.PHONE_NUMBER,
+            roleId: clientRoleId,
+            avatar: avatar ?? defaults.AVATAR,
+          },
+          select: {
+            id: true,
+            email: true,
+            fullname: true,
+            // optional if get role from database
+            role: { select: { id: true, name: true } },
+          },
+        })
+      })
+    } catch (error) {
+      console.error(`Failed to create OAuth user: ${error.message}`)
+      throw new InternalServerErrorException('Failed to create OAuth user')
+    }
   }
   /**
    * Registers a device for the given user.

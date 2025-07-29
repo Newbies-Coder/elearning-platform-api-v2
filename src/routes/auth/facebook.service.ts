@@ -66,7 +66,7 @@ export class FacebookService {
       userId: user.id,
       email: user.email,
       deviceId: device.id,
-      roleId: user.roleId,
+      roleId: user.role.id,
       roleName: user.role.name,
     })
   }

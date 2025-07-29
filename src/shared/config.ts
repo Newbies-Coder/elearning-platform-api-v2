@@ -77,6 +77,9 @@ const EnvSchema = z.object({
   }),
   FACEBOOK_AUTH_URL: z.string().url({ message: 'FACEBOOK_AUTH_URL must be a valid URL' }),
   FACEBOOK_TOKEN_URL: z.string().url({ message: 'FACEBOOK_TOKEN_URL must be a valid URL' }),
+  OAUTH_DEFAULT_FULL_NAME: z.string().min(1, { message: 'OAUTH_DEFAULT_FULL_NAME is required' }),
+  OAUTH_DEFAULT_PHONE_NUMBER: z.string().min(1, { message: 'OAUTH_DEFAULT_PHONE_NUMBER is required' }),
+  OAUTH_DEFAULT_AVATAR: z.string().min(1, { message: 'OAUTH_DEFAULT_AVATAR is required' }),
 })
 
 // Parse and validate process.env
@@ -121,4 +124,9 @@ export const envConfig = {
   googleOAuthScopes: parsedEnv.data.GOOGLE_OAUTH_SCOPES,
   googleOAuthAccessType: parsedEnv.data.GOOGLE_OAUTH_ACCESS_TYPE,
   facebookTokenUrl: parsedEnv.data.FACEBOOK_TOKEN_URL,
+  oauthDefaults: {
+    FULL_NAME: parsedEnv.data.OAUTH_DEFAULT_FULL_NAME,
+    PHONE_NUMBER: parsedEnv.data.OAUTH_DEFAULT_PHONE_NUMBER,
+    AVATAR: parsedEnv.data.OAUTH_DEFAULT_AVATAR,
+  },
 }
