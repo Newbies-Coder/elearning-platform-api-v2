@@ -9,6 +9,12 @@ import { parseOAuthState } from 'src/shared/helper/oauth.helper'
 @Injectable()
 export class FacebookService {
   constructor(private readonly authService: AuthService) {}
+  /**
+   * Initialize Facebook OAuth2 client
+   */
+  async handleCallback(params: { code: string; state: string }) {
+    return await this.facebookCallback(params)
+  }
 
   /**
    * Generate Facebook OAuth2 authorization URL
@@ -49,7 +55,7 @@ export class FacebookService {
       fbUser.picture?.data?.url ?? DEFAULT_OAUTH_VALUES.AVATAR,
     )
 
-    // Step 6: Register or update device info 
+    // Step 6: Register or update device info
     const device = await this.authService.registerDevice(user.id, userAgent, ip)
 
     // Step 7: Clear old refresh tokens for this device

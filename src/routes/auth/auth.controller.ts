@@ -111,27 +111,39 @@ export class AuthController {
     return res.redirect(redirectUrl.toString())
   }
 
-  //facebook authentication
-  // === FACEBOOK ===
+  /**
+   * Generates the Facebook OAuth authorization URL.
+   *
+   * @param userAgent - The client's user agent string.
+   * @param ip - The client's IP address.
+   * @returns The authorization URL.
+   */
+
   @Get('facebook')
   @IsPublic()
   async getFacebookAuthUrl(@UserAgent() userAgent: string, @Ip() ip: string) {
     return this.facebookService.getAuthorizationUrl({ userAgent, ip })
   }
 
+  /**
+   * Handles the Facebook OAuth callback, exchanging the authorization code for tokens.
+   *
+   * @param code - The authorization code from Facebook.
+   * @param state - The state parameter for CSRF protection.
+   * @param res - The HTTP response object for redirecting.
+   * @returns Redirects to the client with access and refresh tokens or an error message.
+   */
   @Get('facebook/callback')
   @IsPublic()
   @HttpCode(HttpStatus.OK)
   async facebookCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
-    const redirectUrl = new URL(envConfig.facebookClientRedirectUri)
-
-    try {
-      const { accessToken, refreshToken } = await this.facebookService.facebookCallback({ code, state })
-      redirectUrl.searchParams.set('accessToken', accessToken)
-      redirectUrl.searchParams.set('refreshToken', refreshToken)
-    } catch (error) {
-      redirectUrl.searchParams.set('errorMessage', ERROR_MESSAGE.AUTH.FACEBOOK_LOGIN_FAILED)
-    }
+    const redirectUrl = await handleOAuthCallback(
+      this.facebookService,
+      new URL(envConfig.facebookClientRedirectUri),
+      code,
+      state,
+      AuthError.FACEBOOK_LOGIN_FAILED,
+    )
 
     return res.redirect(redirectUrl.toString())
   }
