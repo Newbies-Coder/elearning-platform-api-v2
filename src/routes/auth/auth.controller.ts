@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Req, Ip, HttpCode, HttpStatus, Get, Query, Res } from '@nestjs/common'
+import { Controller, Post, Body, Req, Ip, HttpCode, HttpStatus, Get, Query, Res, Inject } from '@nestjs/common'
 import { AuthService } from './auth.service'
 import {
   LoginBodyDTO,
@@ -16,18 +16,25 @@ import { UserAgent } from 'src/shared/decorator/user-agent.decorator'
 import { IsPublic } from 'src/shared/decorator/auth.decorator'
 import { GoogleService } from './google.service'
 import { Response } from 'express'
-import { envConfig } from 'src/shared/config'
 import { FacebookService } from './facebook.service'
-import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { AuthError } from 'src/shared/constants/auth-error.enum'
 import { handleOAuthCallback } from 'src/shared/helper/oauth.helper'
+import { envConfig } from 'src/shared/config'
+
+
+
 @Controller('auth')
 export class AuthController {
+  private readonly googleRedirectBase: URL
+  private readonly facebookRedirectBase: URL
   constructor(
     private readonly authService: AuthService,
-    private readonly googleService: GoogleService,
-    private readonly facebookService: FacebookService,
-  ) {}
+    @Inject(GoogleService) private readonly googleService: GoogleService,
+    @Inject(FacebookService) private readonly facebookService: FacebookService,
+  ) {
+    this.googleRedirectBase = new URL(envConfig.googleClientRedirectUri)
+    this.facebookRedirectBase = new URL(envConfig.facebookClientRedirectUri)
+  }
 
   @Post('register')
   @IsPublic()
@@ -102,7 +109,7 @@ export class AuthController {
   async googleCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
     const redirectUrl = await handleOAuthCallback(
       this.googleService,
-      new URL(envConfig.googleClientRedirectUri),
+      this.googleRedirectBase,
       code,
       state,
       AuthError.GOOGLE_LOGIN_FAILED,
@@ -139,7 +146,7 @@ export class AuthController {
   async facebookCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
     const redirectUrl = await handleOAuthCallback(
       this.facebookService,
-      new URL(envConfig.facebookClientRedirectUri),
+      this.facebookRedirectBase,
       code,
       state,
       AuthError.FACEBOOK_LOGIN_FAILED,
