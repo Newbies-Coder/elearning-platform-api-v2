@@ -84,15 +84,15 @@ export class AuthService {
     }
   }
   /**
-   * Registers a device for the given user.
-   * If a device with the same userAgent and IP already exists for the user,
-   * it updates the device's lastActive timestamp and marks it as active.
-   * Otherwise, it creates a new device record.
+   * Registers a device for the user based on userId, userAgent, and IP.
+   * If the device already exists, it updates `lastActive` and marks it as active.
+   * If it doesn't exist, it creates a new device record.
    *
-   * @param userId - The ID of the user logging in
-   * @param userAgent - The user agent string from the client
-   * @param ip - The IP address of the client
-   * @returns The existing or newly created device
+   * @param userId - ID of the user
+   * @param userAgent - User-Agent string of the device
+   * @param ip - IP address of the device
+   * @returns The registered or updated device
+   * @throws InternalServerErrorException - If database operation fails
    */
   async registerDevice(userId: number, userAgent: string, ip: string) {
     // Check if device already exists based on userId, userAgent, and IP

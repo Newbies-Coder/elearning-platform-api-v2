@@ -1,117 +1,176 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, BadRequestException, InternalServerErrorException } from '@nestjs/common'
 import { envConfig } from 'src/shared/config'
 import { AuthService } from './auth.service'
 import { AuthStateType } from './auth.model'
-import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
+import { API_URLS, DEFAULT_OAUTH_VALUES, FACEBOOK_FIELDS, OAUTH_SCOPES } from 'src/shared/constants/oauth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { parseOAuthState } from 'src/shared/helper/oauth.helper'
+import axios from 'axios'
+
+interface FacebookUser {
+  id: string
+  name: string
+  email?: string
+  picture?: { data: { url: string } }
+}
 
 @Injectable()
 export class FacebookService {
-  constructor(private readonly authService: AuthService) {}
+  private readonly facebookAuthBaseUrl: URL
+
+  constructor(private readonly authService: AuthService) {
+    this.facebookAuthBaseUrl = new URL(envConfig.facebookAuthUrl)
+  }
+
   /**
-   * Initialize Facebook OAuth2 client
+   * Generate state parameter for CSRF protection
    */
-  async handleCallback(params: { code: string; state: string }) {
-    return await this.facebookCallback(params)
+  private generateState({ userAgent, ip }: AuthStateType): string {
+    if (!userAgent || !ip) {
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.USER_AGENT_AND_IP_REQUIRED)
+    }
+    return Buffer.from(JSON.stringify({ userAgent, ip })).toString('base64')
   }
 
   /**
    * Generate Facebook OAuth2 authorization URL
    */
-  getAuthorizationUrl({ userAgent, ip }: AuthStateType) {
-    const state = Buffer.from(JSON.stringify({ userAgent, ip })).toString('base64')
+  getAuthorizationUrl({ userAgent, ip }: AuthStateType): { url: string } {
+    try {
+      // Validate env config
+      if (!envConfig.facebookAppId || !envConfig.facebookRedirectUrl) {
+        throw new InternalServerErrorException(ERROR_MESSAGE.AUTH.FACEBOOK_CONFIG_MISSING)
+      }
 
-    const url =
-      `${envConfig.facebookAuthUrl}?client_id=${envConfig.facebookAppId}` +
-      `&redirect_uri=${encodeURIComponent(envConfig.facebookRedirectUrl)}` +
-      `&state=${state}&scope=email,public_profile`
+      const state = this.generateState({ userAgent, ip })
+      const url = new URL(this.facebookAuthBaseUrl)
 
-    return { url }
+      url.searchParams.set('client_id', envConfig.facebookAppId)
+      url.searchParams.set('redirect_uri', envConfig.facebookRedirectUrl)
+      url.searchParams.set('state', state)
+      url.searchParams.set('scope', OAUTH_SCOPES.FACEBOOK.join(','))
+
+      return { url: url.toString() }
+    } catch (error) {
+      console.error(`Failed to generate Facebook auth URL: ${error.message}`)
+      throw error instanceof BadRequestException
+        ? error
+        : new InternalServerErrorException(ERROR_MESSAGE.AUTH.FACEBOOK_AUTH_URL_GENERATION_FAILED)
+    }
   }
 
   /**
-   * Handle Facebook OAuth callback
+   * Facebook OAuth callback handler
    */
+  async handleCallback({ code, state }: { code: string; state: string }) {
+    return this.facebookCallback({ code, state })
+  }
+
   async facebookCallback({ code, state }: { code: string; state: string }) {
-    // Step 1: Parse state to extract user agent and IP
-    const { userAgent, ip } = parseOAuthState(state)
+    try {
+      // Step 1: Parse state
+      const { userAgent, ip } = parseOAuthState(state)
 
-    // Step 2: Exchange code for access token
-    const accessToken = await this.exchangeCodeForToken(code)
+      // Step 2: Exchange code for access token
+      const accessToken = await this.exchangeCodeForToken(code)
 
-    // Step 3: Fetch Facebook user info
-    const fbUser = await this.getFacebookUser(accessToken)
+      // Step 3: Get user info from Facebook
+      const fbUser = await this.getFacebookUser(accessToken)
 
-    // Step 4: Ensure user has an email
-    if (!fbUser.email) {
-      throw new Error(ERROR_MESSAGE.AUTH.FACEBOOK_EMAIL_NOT_FOUND)
+      // Step 4: Validate email
+      if (!fbUser.email) {
+        throw new Error(ERROR_MESSAGE.AUTH.FACEBOOK_EMAIL_NOT_FOUND)
+      }
+
+      // Step 5: Create user if not exists
+      const user = await this.authService.createOAuthUserIfNotExist(
+        fbUser.email,
+        fbUser.name ?? DEFAULT_OAUTH_VALUES.FULL_NAME,
+        fbUser.picture?.data?.url ?? DEFAULT_OAUTH_VALUES.AVATAR,
+      )
+
+      // Step 6: Register or update device info
+      const device = await this.authService.registerDevice(user.id, userAgent, ip)
+
+      // Step 7: Clear old refresh tokens for this device
+      await this.authService.deleteRefreshTokensForDevice(user.id, device.id)
+
+      // Step 8: Generate access & refresh tokens
+      return this.authService.generateAccessAndRefreshToken({
+        userId: user.id,
+        email: user.email,
+        deviceId: device.id,
+        roleId: user.role.id,
+        roleName: user.role.name,
+      })
+    } catch (error) {
+      console.error(`Facebook callback failed: ${error.message}`)
+      throw error
     }
-
-    // Step 5: Create user if not exists
-    const user = await this.authService.createOAuthUserIfNotExist(
-      fbUser.email,
-      fbUser.name ?? DEFAULT_OAUTH_VALUES.FULL_NAME,
-      fbUser.picture?.data?.url ?? DEFAULT_OAUTH_VALUES.AVATAR,
-    )
-
-    // Step 6: Register or update device info
-    const device = await this.authService.registerDevice(user.id, userAgent, ip)
-
-    // Step 7: Clear old refresh tokens for this device
-    await this.authService.deleteRefreshTokensForDevice(user.id, device.id)
-
-    // Step 8: Generate access & refresh tokens
-    return this.authService.generateAccessAndRefreshToken({
-      userId: user.id,
-      email: user.email,
-      deviceId: device.id,
-      roleId: user.role.id,
-      roleName: user.role.name,
-    })
   }
 
-  /**
-   * Exchanges the authorization code received from Facebook OAuth
-   * for an access token that can be used to access Facebook APIs.
-   *
-   * @param {string} code - The authorization code returned from Facebook OAuth after user consent.
-   * @returns {Promise<string>} The Facebook access token.
-   * @throws {Error} If the token exchange fails or if the access token is not returned.
-   */
   private async exchangeCodeForToken(code: string): Promise<string> {
-    const url =
-      `https://graph.facebook.com/v19.0/oauth/access_token` +
-      `?client_id=${envConfig.facebookAppId}` +
-      `&client_secret=${envConfig.facebookAppSecret}` +
-      `&redirect_uri=${encodeURIComponent(envConfig.facebookRedirectUrl)}` +
-      `&code=${code}`
-
-    const res = await fetch(url)
-    const data = await res.json()
-
-    if (!res.ok || !data.access_token) {
-      throw new Error(ERROR_MESSAGE.AUTH.FACEBOOK_TOKEN_FETCH_FAILED)
+    // Step 1: Validate input
+    if (!code) {
+      throw new BadRequestException('Authorization code is required')
     }
 
-    return data.access_token
+    // Step 2: Validate environment config
+    if (!envConfig.facebookAppId || !envConfig.facebookAppSecret || !envConfig.facebookRedirectUrl) {
+      throw new InternalServerErrorException(ERROR_MESSAGE.AUTH.FACEBOOK_CONFIG_MISSING)
+    }
+
+    // Step 3: Build Facebook token exchange URL
+    const url = new URL(API_URLS.FACEBOOK_TOKEN)
+    url.searchParams.set('client_id', envConfig.facebookAppId)
+    url.searchParams.set('client_secret', envConfig.facebookAppSecret)
+    url.searchParams.set('redirect_uri', envConfig.facebookRedirectUrl)
+    url.searchParams.set('code', code)
+
+    try {
+      // Step 4: Make HTTP request
+      const response = await axios.get(url.toString(), { timeout: 5000 })
+      const data = response.data
+
+      // Check response status and access token
+      if (response.status !== 200 || !data.access_token) {
+        throw new BadRequestException(ERROR_MESSAGE.AUTH.FACEBOOK_TOKEN_FETCH_FAILED)
+      }
+
+      return data.access_token
+    } catch (error) {
+      console.error(' Facebook token exchange error:', error?.response?.data || error.message)
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.FACEBOOK_TOKEN_FETCH_FAILED)
+    }
   }
-  /**
-   * Fetches Facebook user info using the access token.
-   * @param accessToken - Facebook OAuth access token
-   * @returns Facebook user data
-   * @throws Error if fetch fails
-   */
-  private async getFacebookUser(accessToken: string): Promise<any> {
-    const url = `https://graph.facebook.com/me?fields=id,name,email,picture&access_token=${accessToken}`
 
-    const res = await fetch(url)
-    const data = await res.json()
-
-    if (!res.ok) {
-      throw new Error(ERROR_MESSAGE.AUTH.FACEBOOK_USER_FETCH_FAILED)
+  private async getFacebookUser(accessToken: string): Promise<FacebookUser> {
+    // Step 1: Validate access token
+    if (!accessToken) {
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.ACCESS_TOKEN_REQUIRED)
     }
 
-    return data
+    try {
+      // Step 2: Construct Facebook user info URL
+      const url = new URL(API_URLS.FACEBOOK_USER)
+      url.searchParams.set('fields', FACEBOOK_FIELDS.join(','))
+      url.searchParams.set('access_token', accessToken)
+
+      // Step 3: Make HTTP request
+      const res = await axios.get(url.toString(), { timeout: 5000 })
+      const data = res.data
+
+      // Step 4: Check for response error
+      if (res.status !== 200) {
+        throw new BadRequestException(ERROR_MESSAGE.AUTH.FACEBOOK_USER_FETCH_FAILED)
+      }
+
+      return data
+    } catch (error) {
+      console.error('Failed to fetch Facebook user:', error?.response?.data || error.message)
+      throw error instanceof BadRequestException
+        ? error
+        : new InternalServerErrorException(ERROR_MESSAGE.AUTH.FACEBOOK_USER_FETCH_FAILED)
+    }
   }
 }
