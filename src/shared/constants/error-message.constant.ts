@@ -2,6 +2,7 @@ export const ERROR_MESSAGE = {
   AUTH: {
     GOOGLE_EMAIL_NOT_FOUND: 'Unable to retrieve email from Google. Please try again.',
     GOOGLE_LOGIN_FAILED: 'Google login failed. Please try again.',
+    GOOGLE_CALLBACK_FAILED: 'Google OAuth callback failed',
     FACEBOOK_LOGIN_FAILED: 'Facebook login failed. Please try again.',
     FACEBOOK_EMAIL_NOT_FOUND: 'Unable to retrieve email from Facebook.',
     INVALID_OAUTH_STATE: 'Invalid authentication state data.',
