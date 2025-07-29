@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable } from '@nestjs/common'
 import { UserType } from 'src/shared/models/shared-user.model.'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { RefreshTokenType, RoleType, VerificationCodeType } from './auth.model'
 import { TypeVerifycationCodeType } from 'src/shared/constants/auth.constant'
 import { DeviceType } from './dto/auth.dto'
+import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 
 @Injectable()
 export class AuthRepository {
@@ -183,14 +184,35 @@ export class AuthRepository {
     })
   }
 
-  async createUserInCludeRole(
+  /**
+   * Creates a user with an associated role.
+   *
+   * @param user - An object containing user data: email, fullname, password, phoneNumber, roleId, and avatar.
+   * @returns The newly created user along with the associated role information.
+   *
+   * @throws {BadRequestException} If the provided role ID does not exist.
+   * @throws {InternalServerErrorException} If the user creation transaction fails.
+   */
+
+  async createUserWithRole(
     user: Pick<UserType, 'email' | 'fullname' | 'password' | 'phoneNumber' | 'roleId' | 'avatar'>,
   ): Promise<UserType & { role: RoleType }> {
-    return await this.prismaService.user.create({
-      data: user,
-      include: {
-        role: true,
-      },
+    // Validate that the role exists before creating the user
+    const roleExists = await this.prismaService.role.findUnique({
+      where: { id: user.roleId },
+    })
+
+    if (!roleExists) {
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.INVALID_ROLE_ID)
+    }
+
+    return this.prismaService.$transaction(async (prisma) => {
+      return prisma.user.create({
+        data: user,
+        include: {
+          role: true,
+        },
+      })
     })
   }
   /**

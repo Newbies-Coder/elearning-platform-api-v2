@@ -12,7 +12,6 @@ import { envConfig } from 'src/shared/config'
 import { TypeVerifycationCode } from 'src/shared/constants/auth.constant'
 import { EmailService } from 'src/shared/services/email.service'
 import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
-import { PrismaService } from 'src/shared/services/prisma.service'
 import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -25,11 +24,19 @@ export class AuthService {
     private readonly authRepository: AuthRepository,
     private readonly shareUserRepository: SharedUserRepository,
     private readonly emailService: EmailService,
-    private readonly prismaService: PrismaService,
   ) {}
   /**
-   * Create new user from OAuth provider data
+   * Creates a new user from OAuth provider data if they don’t already exist.
+   *
+   * @param email - The user’s email retrieved from the OAuth provider.
+   * @param name - (Optional) The user’s full name provided by the OAuth provider.
+   * @param avatar - (Optional) The user’s avatar URL from the OAuth provider.
+   * @returns A promise that resolves to the existing or newly created user including their role.
+   *
+   * @throws {BadRequestException} If the default client role ID is invalid or missing.
+   * @throws {InternalServerErrorException} If the database operation fails during user creation.
    */
+
   async createOAuthUserIfNotExist(email: string, name?: string, avatar?: string) {
     const existing = await this.authRepository.findUniqueUserIncludeRole({ email })
     if (existing) return existing
@@ -37,7 +44,7 @@ export class AuthService {
     const clientRoleId = await this.rolesService.getClientRoleId()
     const hashedPassword = await this.hashingService.hashPassword(uuidv4())
 
-    return this.authRepository.createUserInCludeRole({
+    return this.authRepository.createUserWithRole({
       email,
       password: hashedPassword,
       fullname: name ?? DEFAULT_OAUTH_VALUES.FULL_NAME,
@@ -91,7 +98,7 @@ export class AuthService {
   async deleteRefreshTokensForDevice(userId: number, deviceId: number) {
     return await this.authRepository.deleteOldRefreshTokens(userId, deviceId)
   }
-  
+
   async register(createAuthDto: RegisterBodyType) {
     try {
       // Verify the OTP code

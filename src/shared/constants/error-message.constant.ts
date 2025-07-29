@@ -7,7 +7,7 @@ export const ERROR_MESSAGE = {
     INVALID_OAUTH_STATE: 'Invalid authentication state data.',
     FACEBOOK_TOKEN_FETCH_FAILED: 'Failed to obtain Facebook access token',
     FACEBOOK_USER_FETCH_FAILED: 'Failed to fetch Facebook user info',
-
+    INVALID_ROLE_ID: 'The specified role ID does not exist.',
   },
   
 }
