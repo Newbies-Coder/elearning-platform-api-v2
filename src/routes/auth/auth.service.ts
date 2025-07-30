@@ -1,6 +1,8 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  InternalServerErrorException,
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common'
@@ -18,6 +20,8 @@ import { TypeVerifycationCode } from 'src/shared/constants/auth.constant'
 import { EmailService } from 'src/shared/services/email.service'
 import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
 import { PrismaService } from 'src/shared/services/prisma.service'
+import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
+import { v4 as uuidv4 } from 'uuid'
 
 @Injectable()
 export class AuthService {
@@ -30,6 +34,100 @@ export class AuthService {
     private readonly emailService: EmailService,
     private readonly prismaService: PrismaService,
   ) {}
+  /**
+   * Creates a new user from OAuth provider data if they don’t already exist.
+   *
+   * @param email - The user’s email retrieved from the OAuth provider.
+   * @param name - (Optional) The user’s full name provided by the OAuth provider.
+   * @param avatar - (Optional) The user’s avatar URL from the OAuth provider.
+   * @returns A promise that resolves to the existing or newly created user including their role.
+   *
+   * @throws {BadRequestException} If the default client role ID is invalid or missing.
+   * @throws {InternalServerErrorException} If the database operation fails during user creation.
+   */
+
+  async createOAuthUserIfNotExist(email: string, name?: string, avatar?: string) {
+    try {
+      const existing = await this.authRepository.findUniqueUserIncludeRole({ email })
+      if (existing) return existing
+      return this.prismaService.$transaction(async (prisma) => {
+        const clientRoleId = await this.rolesService.getClientRoleId()
+        const roleExists = await prisma.role.findUnique({ where: { id: clientRoleId } })
+        if (!roleExists) {
+          throw new BadRequestException('Client role does not exist')
+        }
+
+        const hashedPassword = await this.hashingService.hashPassword(uuidv4())
+        const defaults = envConfig.oauthDefaults
+
+        return prisma.user.create({
+          data: {
+            email,
+            password: hashedPassword,
+            fullname: name ?? defaults.FULL_NAME,
+            phoneNumber: defaults.PHONE_NUMBER,
+            roleId: clientRoleId,
+            avatar: avatar ?? defaults.AVATAR,
+          },
+          select: {
+            id: true,
+            email: true,
+            fullname: true,
+            // optional if get role from database
+            role: { select: { id: true, name: true } },
+          },
+        })
+      })
+    } catch (error) {
+      console.error(`Failed to create OAuth user: ${error.message}`)
+      throw new InternalServerErrorException('Failed to create OAuth user')
+    }
+  }
+  /**
+   * Registers a device for the user based on userId, userAgent, and IP.
+   * If the device already exists, it updates `lastActive` and marks it as active.
+   * If it doesn't exist, it creates a new device record.
+   *
+   * @param userId - ID of the user
+   * @param userAgent - User-Agent string of the device
+   * @param ip - IP address of the device
+   * @returns The registered or updated device
+   * @throws InternalServerErrorException - If database operation fails
+   */
+  async registerDevice(userId: number, userAgent: string, ip: string) {
+    // Check if device already exists based on userId, userAgent, and IP
+    const existingDevice = await this.authRepository.findDeviceByUserAgentAndIp(userId, userAgent, ip)
+
+    if (existingDevice) {
+      // Update lastActive timestamp and mark device as active
+      await this.authRepository.udpateDevice(existingDevice.id, {
+        lastActive: new Date(),
+        isActive: true,
+      })
+
+      return existingDevice
+    }
+
+    // Create a new device if no match found
+    return this.authRepository.createDevice({
+      userId,
+      userAgent,
+      ip,
+      lastActive: new Date(),
+      isActive: true,
+    })
+  }
+  /**
+   * Deletes all refresh tokens for a specific user and device.
+   * This is used to ensure that only one valid refresh token exists per device.
+   *
+   * @param userId - ID of the user
+   * @param deviceId - ID of the device
+   * @returns Promise resolving to the count of deleted refresh tokens
+   */
+  async deleteRefreshTokensForDevice(userId: number, deviceId: number) {
+    return await this.authRepository.deleteOldRefreshTokens(userId, deviceId)
+  }
 
   async register(createAuthDto: RegisterBodyType) {
     try {

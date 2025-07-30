@@ -57,6 +57,29 @@ const EnvSchema = z.object({
     .refine((val) => !isNaN(val), {
       message: 'PORT must be a number',
     }),
+  GOOGLE_CLIENT_ID: z.string().min(1, 'GOOGLE_CLIENT_ID is required'),
+  GOOGLE_CLIENT_SECRET: z.string().min(1, 'GOOGLE_CLIENT_SECRET is required'),
+  GOOGLE_REDIRECT_URL: z.string().url({ message: 'GOOGLE_REDIRECT_URL must be a valid URL' }),
+  GOOGLE_CLIENT_REDIRECT_URI: z.string().url({ message: 'GOOGLE_CLIENT_REDIRECT_URI must be a valid URL' }),
+  FACEBOOK_APP_ID: z.string().min(1, 'FACEBOOK_APP_ID is required'),
+  FACEBOOK_APP_SECRET: z.string().min(1, 'FACEBOOK_APP_SECRET is required'),
+  FACEBOOK_REDIRECT_URL: z.string().url({ message: 'FACEBOOK_REDIRECT_URL must be a valid URL' }),
+  FACEBOOK_CLIENT_REDIRECT_URI: z.string().url({ message: 'FACEBOOK_CLIENT_REDIRECT_URI must be a valid URL' }),
+  GOOGLE_OAUTH_SCOPES: z
+    .string()
+    .transform((val) => val.split(',').map((s) => s.trim()))
+    .refine((arr) => arr.length > 0, {
+      message: 'GOOGLE_OAUTH_SCOPES must contain at least one scope',
+    }),
+
+  GOOGLE_OAUTH_ACCESS_TYPE: z.enum(['online', 'offline'], {
+    required_error: 'GOOGLE_OAUTH_ACCESS_TYPE is required',
+  }),
+  FACEBOOK_AUTH_URL: z.string().url({ message: 'FACEBOOK_AUTH_URL must be a valid URL' }),
+  FACEBOOK_TOKEN_URL: z.string().url({ message: 'FACEBOOK_TOKEN_URL must be a valid URL' }),
+  OAUTH_DEFAULT_FULL_NAME: z.string().min(1, { message: 'OAUTH_DEFAULT_FULL_NAME is required' }),
+  OAUTH_DEFAULT_PHONE_NUMBER: z.string().min(1, { message: 'OAUTH_DEFAULT_PHONE_NUMBER is required' }),
+  OAUTH_DEFAULT_AVATAR: z.string().min(1, { message: 'OAUTH_DEFAULT_AVATAR is required' }),
 })
 
 // Parse and validate process.env
@@ -89,4 +112,21 @@ export const envConfig = {
   otpEmailName: parsedEnv.data.OTP_EMAIL_NAME,
   emailHost: parsedEnv.data.EMAIL_HOST,
   emailPort: parsedEnv.data.EMAIL_PORT,
+  googleClientId: parsedEnv.data.GOOGLE_CLIENT_ID,
+  googleClientSecret: parsedEnv.data.GOOGLE_CLIENT_SECRET,
+  googleRedirectUrl: parsedEnv.data.GOOGLE_REDIRECT_URL,
+  googleClientRedirectUri: parsedEnv.data.GOOGLE_CLIENT_REDIRECT_URI,
+  facebookAppId: parsedEnv.data.FACEBOOK_APP_ID,
+  facebookAppSecret: parsedEnv.data.FACEBOOK_APP_SECRET,
+  facebookRedirectUrl: parsedEnv.data.FACEBOOK_REDIRECT_URL,
+  facebookClientRedirectUri: parsedEnv.data.FACEBOOK_CLIENT_REDIRECT_URI,
+  facebookAuthUrl: parsedEnv.data.FACEBOOK_AUTH_URL,
+  googleOAuthScopes: parsedEnv.data.GOOGLE_OAUTH_SCOPES,
+  googleOAuthAccessType: parsedEnv.data.GOOGLE_OAUTH_ACCESS_TYPE,
+  facebookTokenUrl: parsedEnv.data.FACEBOOK_TOKEN_URL,
+  oauthDefaults: {
+    FULL_NAME: parsedEnv.data.OAUTH_DEFAULT_FULL_NAME,
+    PHONE_NUMBER: parsedEnv.data.OAUTH_DEFAULT_PHONE_NUMBER,
+    AVATAR: parsedEnv.data.OAUTH_DEFAULT_AVATAR,
+  },
 }

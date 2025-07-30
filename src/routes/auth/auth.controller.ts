@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Req, Ip, HttpCode, HttpStatus, Get } from '@nestjs/common'
+import { Controller, Post, Body, Req, Ip, HttpCode, HttpStatus, Get, Query, Res, Inject } from '@nestjs/common'
 import { AuthService } from './auth.service'
 import {
   LoginBodyDTO,
@@ -14,10 +14,27 @@ import {
 import { ZodSerializerDto } from 'nestjs-zod'
 import { UserAgent } from 'src/shared/decorator/user-agent.decorator'
 import { IsPublic } from 'src/shared/decorator/auth.decorator'
+import { GoogleService } from './google.service'
+import { Response } from 'express'
+import { FacebookService } from './facebook.service'
+import { AuthError } from 'src/shared/constants/auth-error.enum'
+import { handleOAuthCallback } from 'src/shared/helper/oauth.helper'
+import { envConfig } from 'src/shared/config'
+
+
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  private readonly googleRedirectBase: URL
+  private readonly facebookRedirectBase: URL
+  constructor(
+    private readonly authService: AuthService,
+    @Inject(GoogleService) private readonly googleService: GoogleService,
+    @Inject(FacebookService) private readonly facebookService: FacebookService,
+  ) {
+    this.googleRedirectBase = new URL(envConfig.googleClientRedirectUri)
+    this.facebookRedirectBase = new URL(envConfig.facebookClientRedirectUri)
+  }
 
   @Post('register')
   @IsPublic()
@@ -25,7 +42,6 @@ export class AuthController {
   async register(@Body() body: RegisterBodyDTO) {
     return await this.authService.register(body)
   }
-
 
   @Post('otp')
   @IsPublic()
@@ -61,5 +77,81 @@ export class AuthController {
   @ZodSerializerDto(MessageResDTO)
   async logout(@Body() body: LogoutBodyDTO) {
     return await this.authService.logout(body)
+  }
+  /**
+   * Generates the Google OAuth authorization URL.
+   *
+   * @param userAgent - The client's user agent string.
+   * @param ip - The client's IP address.
+   * @returns The authorization URL.
+   */
+
+  @Get('google')
+  @IsPublic()
+  async getGoogleAuthUrl(@UserAgent() userAgent: string, @Ip() ip: string) {
+    return await this.googleService.getAuthorizationUrl({ userAgent, ip })
+  }
+  /**
+   * Handles the Google OAuth callback, exchanging the authorization code for tokens.
+   *
+   * @param code - The authorization code from Google.
+   * @param state - The state parameter for CSRF protection.
+   * @param res - The HTTP response object for redirecting.
+   * @returns Redirects to the client with access and refresh tokens or an error message.
+   */
+  @Get('google/callback')
+  @IsPublic()
+  @HttpCode(HttpStatus.OK)
+  /**
+   * Handles the Google OAuth callback, exchanging code for tokens.
+   * Redirects with token or error message.
+   */
+  async googleCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
+    const redirectUrl = await handleOAuthCallback(
+      this.googleService,
+      this.googleRedirectBase,
+      code,
+      state,
+      AuthError.GOOGLE_LOGIN_FAILED,
+    )
+
+    return res.redirect(redirectUrl.toString())
+  }
+
+  /**
+   * Generates the Facebook OAuth authorization URL.
+   *
+   * @param userAgent - The client's user agent string.
+   * @param ip - The client's IP address.
+   * @returns The authorization URL.
+   */
+
+  @Get('facebook')
+  @IsPublic()
+  async getFacebookAuthUrl(@UserAgent() userAgent: string, @Ip() ip: string) {
+    return this.facebookService.getAuthorizationUrl({ userAgent, ip })
+  }
+
+  /**
+   * Handles the Facebook OAuth callback, exchanging the authorization code for tokens.
+   *
+   * @param code - The authorization code from Facebook.
+   * @param state - The state parameter for CSRF protection.
+   * @param res - The HTTP response object for redirecting.
+   * @returns Redirects to the client with access and refresh tokens or an error message.
+   */
+  @Get('facebook/callback')
+  @IsPublic()
+  @HttpCode(HttpStatus.OK)
+  async facebookCallback(@Query('code') code: string, @Query('state') state: string, @Res() res: Response) {
+    const redirectUrl = await handleOAuthCallback(
+      this.facebookService,
+      this.facebookRedirectBase,
+      code,
+      state,
+      AuthError.FACEBOOK_LOGIN_FAILED,
+    )
+
+    return res.redirect(redirectUrl.toString())
   }
 }
