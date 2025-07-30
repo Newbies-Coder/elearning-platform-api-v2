@@ -13,11 +13,13 @@ export const UserSchema = z.object({
     .string()
     .min(6, 'Password must be at least 6 characters long')
     .max(100, 'Password must be at most 100 characters long'),
+  username: z.string().nullable(),
   phoneNumber: z
     .string()
     .min(10, { message: 'Phone number must be at least 10 characters long' })
     .max(15, { message: 'Phone number must be at most 15 characters long' }),
   avatar: z.string().nullable(),
+  dateOfBirth: z.date().nullable(),
   totpSecret: z.string().nullable(),
   status: z.enum([UserStatus.ACTIVE, UserStatus.INACTIVE, UserStatus.BLOCKED, UserStatus.SUSPENDED]),
   roleId: z.number().positive(),

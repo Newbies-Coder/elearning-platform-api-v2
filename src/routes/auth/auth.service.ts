@@ -10,7 +10,7 @@ import { HashingService } from 'src/shared/services/hashing.service'
 import { TokenService } from 'src/shared/services/token.service'
 import { generateOTP, isNotFoundPrismaError, isUniqueConstraintPrismaError } from 'src/shared/helper'
 import { RolesService } from './role.service'
-import { LoginBodyType, RefreshTokenBodyType, RegisterBodyType, SendOTPBodyType } from './auth.model'
+import { LoginBodyType, ProfileResType, RefreshTokenBodyType, RegisterBodyType, SendOTPBodyType } from './auth.model'
 import { AuthRepository } from './auth.repo'
 import { SharedUserRepository } from 'src/shared/repositories/shared-user.repo'
 import { addMilliseconds } from 'date-fns'
@@ -22,6 +22,8 @@ import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
 import { v4 as uuidv4 } from 'uuid'
+import { validateUserStatus } from 'src/shared/utils/auth.util'
+import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 
 @Injectable()
 export class AuthService {
@@ -365,5 +367,24 @@ export class AuthService {
       }
       throw new UnauthorizedException()
     }
+  }
+  /**
+   * Retrieves the authenticated user's profile.
+   *
+   * @param userId - The ID of the authenticated user.
+   * @returns The user's profile information.
+   *
+   * @throws {BadRequestException} If the user is not found.
+   * @throws {UnauthorizedException} If the user's account status is inactive, blocked, or suspended.
+   */
+  async getUserProfile(userId: number): Promise<ProfileResType> {
+    const user = await this.authRepository.findUserIncludeRoleById(userId)
+
+    if (!user) {
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.USER_NOT_FOUND)
+    }
+    validateUserStatus(user.status)
+
+    return user
   }
 }

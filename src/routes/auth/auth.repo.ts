@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { UserType } from 'src/shared/models/shared-user.model.'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { RefreshTokenType, RoleType, VerificationCodeType } from './auth.model'
+import { ProfileResType, RefreshTokenType, RoleType, VerificationCodeType } from './auth.model'
 import { TypeVerifycationCodeType } from 'src/shared/constants/auth.constant'
 import { DeviceType } from './dto/auth.dto'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
@@ -247,5 +247,40 @@ export class AuthRepository {
         ip,
       },
     })
+  }
+  /**
+   * Get user profile with role for authenticated user.
+   *
+   * @param userId - The ID of the user
+   * @returns ProfileResType
+   */
+  async findUserIncludeRoleById(userId: number): Promise<ProfileResType> {
+    const user = await this.prismaService.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        fullname: true,
+        username: true,
+        phoneNumber: true,
+        avatar: true,
+        dateOfBirth: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    })
+
+    if (!user) {
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.USER_NOT_FOUND)
+    }
+
+    return user
   }
 }

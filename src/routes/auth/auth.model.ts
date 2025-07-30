@@ -114,6 +114,27 @@ export const OAuthCallbackQuerySchema = z.object({
   state: z.string(),
 })
 
+// === Profile Response Schema ===
+export const ProfileResSchema = UserSchema.pick({
+  id: true,
+  email: true,
+  fullname: true,
+  username: true,
+  phoneNumber: true,
+  avatar: true,
+  dateOfBirth: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  phoneNumber: z.string().refine((val) => val === 'N/A' || val.length >= 10, {
+    message: 'Phone number must be at least 10 characters or "N/A"',
+  }),
+  role: RoleSchema.pick({
+    id: true,
+    name: true,
+  }),
+})
 
 export const LogoutBodySchema = RefreshTokenBodySchema
 
@@ -130,4 +151,4 @@ export type RoleType = z.infer<typeof RoleSchema>
 export type RefreshTokenType = z.infer<typeof RefreshTokenSchema>
 export type LogoutBodyType = RefreshTokenBodyType
 export type AuthStateType = z.infer<typeof AuthStateSchema>
-
+export type ProfileResType = z.infer<typeof ProfileResSchema>

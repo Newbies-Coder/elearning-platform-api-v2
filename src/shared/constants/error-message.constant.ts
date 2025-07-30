@@ -13,5 +13,12 @@ export const ERROR_MESSAGE = {
     FACEBOOK_CONFIG_MISSING: 'Facebook OAuth configuration is missing',
     FACEBOOK_AUTH_URL_GENERATION_FAILED: 'Failed to generate Facebook auth URL',
     USER_AGENT_AND_IP_REQUIRED: 'User agent and IP are required',
+    USER_NOT_FOUND: 'User not found',
+  },
+  USER: {
+    ACCOUNT_INACTIVE: 'Your account has not been activated.',
+    ACCOUNT_BLOCKED: 'Your account has been blocked.',
+    ACCOUNT_SUSPENDED: 'Your account has been suspended.',
+
   },
 }
