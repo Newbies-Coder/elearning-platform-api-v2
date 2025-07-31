@@ -33,3 +33,23 @@ export const TypeVerifycationCode = {
 } as const
 
 export type TypeVerifycationCodeType = (typeof TypeVerifycationCode)[keyof typeof TypeVerifycationCode]
+
+export const userWithRoleSelect = {
+  id: true,
+  email: true,
+  fullname: true,
+  username: true,
+  phoneNumber: true,
+  avatar: true,
+  dateOfBirth: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  role: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+} as const
+export type UserWithRoleSelectType = typeof userWithRoleSelect

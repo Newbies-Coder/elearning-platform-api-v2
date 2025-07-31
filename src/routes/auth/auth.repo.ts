@@ -1,9 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common'
 import { UserType } from 'src/shared/models/shared-user.model.'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { ProfileResType, RefreshTokenType, RoleType, VerificationCodeType } from './auth.model'
-import { TypeVerifycationCodeType } from 'src/shared/constants/auth.constant'
-import { DeviceType } from './dto/auth.dto'
+import { TypeVerifycationCodeType, UserStatus, userWithRoleSelect } from 'src/shared/constants/auth.constant'
+import { DeviceType, UpdateUserProfileDTO } from './dto/auth.dto'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 
 @Injectable()
@@ -282,5 +282,51 @@ export class AuthRepository {
     }
 
     return user
+  }
+  /**
+   * Updates the user's profile information.
+   *
+   * @param userId - The ID of the user to update
+   * @param data - The new profile data to update
+   * @returns The updated user profile
+   */
+  async updateUserProfile(userId: number, data: UpdateUserProfileDTO): Promise<ProfileResType> {
+    return this.prismaService.user.update({
+      where: { id: userId },
+      data,
+      select: userWithRoleSelect,
+    })
+  }
+
+  /**
+   * Validates that the user exists and has ACTIVE status.
+   *
+   * @param userId - The ID of the user to validate
+   * @throws BadRequestException if user not found or not active
+   */
+  async validateUserStatus(userId: number): Promise<void> {
+    const user = await this.prismaService.user.findUnique({
+      where: { id: userId },
+      select: {
+        status: true,
+      },
+    })
+
+    if (!user) {
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.USER_NOT_FOUND)
+    }
+
+    // Check user status
+    if (user.status === UserStatus.INACTIVE) {
+      throw new UnauthorizedException(ERROR_MESSAGE.USER.ACCOUNT_INACTIVE)
+    }
+
+    if (user.status === UserStatus.BLOCKED) {
+      throw new UnauthorizedException(ERROR_MESSAGE.USER.ACCOUNT_BLOCKED)
+    }
+
+    if (user.status === UserStatus.SUSPENDED) {
+      throw new UnauthorizedException(ERROR_MESSAGE.USER.ACCOUNT_SUSPENDED)
+    }
   }
 }

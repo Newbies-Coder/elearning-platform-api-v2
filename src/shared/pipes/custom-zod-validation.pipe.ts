@@ -7,8 +7,13 @@ const CustomZodValidationPipe = createZodValidationPipe({
     return new UnprocessableEntityException(
       error.errors.map((error) => {
         return {
-          ...error,
-          path: error.path.join('.'),
+          message: error.message,
+          path:
+            error.code === 'unrecognized_keys' && error.keys?.length === 1
+              ? error.keys[0]
+              : error.path.length > 0
+                ? error.path.join('.')
+                : 'body',
         }
       }),
     )

@@ -19,6 +19,23 @@ export const ERROR_MESSAGE = {
     ACCOUNT_INACTIVE: 'Your account has not been activated.',
     ACCOUNT_BLOCKED: 'Your account has been blocked.',
     ACCOUNT_SUSPENDED: 'Your account has been suspended.',
+  },
+  VALIDATION: {
+    FULLNAME_REQUIRED: 'Full name is required',
+    FULLNAME_MAX: 'Full name must be at most 100 characters',
 
+    PHONE_MIN: 'Phone number must be at least 9 characters',
+    PHONE_MAX: 'Phone number must be at most 15 characters',
+    PHONE_INVALID: 'Phone number must contain only digits and optional "+"',
+
+    ADDRESS_MAX: 'Address must be at most 255 characters',
+    CITY_MAX: 'City must be at most 100 characters',
+    COUNTRY_MAX: 'Country must be at most 100 characters',
+    DOB_INVALID: 'Date of birth must be a valid date',
+    AVATAR_INVALID_URL: 'Avatar must be a valid URL',
+    AVATAR_MAX: 'Avatar URL must be at most 255 characters',
+    USERNAME_MIN: 'Username must be at least 3 characters',
+    USERNAME_MAX: 'Username must be at most 30 characters',
+    USERNAME_INVALID: 'Username can only contain letters, numbers, and underscores',
   },
 }
