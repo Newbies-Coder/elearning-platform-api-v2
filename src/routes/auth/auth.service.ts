@@ -384,7 +384,7 @@ export class AuthService {
    * @throws {BadRequestException} If the user is not found.
    * @throws {UnauthorizedException} If the user's account status is inactive, blocked, or suspended.
    */
-  async getUserProfile(userId: number): Promise<ProfileResType> {
+  async getUserProfile(userId: number) {
     const user = await this.authRepository.findUserIncludeRoleById(userId)
 
     if (!user) {

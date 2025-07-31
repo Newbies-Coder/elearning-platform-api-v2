@@ -53,3 +53,9 @@ export const userWithRoleSelect = {
   },
 } as const
 export type UserWithRoleSelectType = typeof userWithRoleSelect
+
+export interface ActiveUserData {
+  userId: number
+  email: string
+  roleName: string
+}
