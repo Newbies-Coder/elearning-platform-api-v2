@@ -20,6 +20,12 @@ export const ERROR_MESSAGE = {
     ACCOUNT_BLOCKED: 'Your account has been blocked.',
     ACCOUNT_SUSPENDED: 'Your account has been suspended.',
   },
+  COURSE: {
+    DRAFT_LIMIT_REACHED: 'You have reached the limit of 5 draft courses.',
+    TITLE_ALREADY_EXISTS: 'You already have a course with this title.',
+    CATEGORY_NOT_FOUND: 'Selected category does not exist.',
+    HASHTAGS_INVALID: 'Some selected hashtags do not exist.',
+  },
   VALIDATION: {
     FULLNAME_REQUIRED: 'Full name is required',
     FULLNAME_MAX: 'Full name must be at most 100 characters',
@@ -37,5 +43,21 @@ export const ERROR_MESSAGE = {
     USERNAME_MIN: 'Username must be at least 3 characters',
     USERNAME_MAX: 'Username must be at most 30 characters',
     USERNAME_INVALID: 'Username can only contain letters, numbers, and underscores',
+
+    COURSE: {
+      TITLE_REQUIRED: 'Course title is required',
+      TITLE_EMPTY: 'Course title cannot be empty',
+      TITLE_MAX: 'Course title must not exceed 255 characters',
+      DESCRIPTION_INVALID: 'Description must be a string',
+      THUMBNAIL_INVALID: 'Thumbnail must be a valid URL',
+      CATEGORY_ID_INVALID: 'Category ID must be a valid integer',
+      PRICE_INVALID: 'Price must be a number',
+      PRICE_NONNEGATIVE: 'Price must be a non-negative number',
+      HASHTAG_IDS_INVALID: 'Hashtag IDs must be an array of integers',
+      ISFREE_INVALID: 'isFree must be a boolean',
+      ISFEATURED_INVALID: 'isFeatured must be a boolean',
+      ISPREORDER_INVALID: 'isPreorder must be a boolean',
+      PREVIEW_DESCRIPTION_INVALID: 'Preview description must be a string',
+    },
   },
 }

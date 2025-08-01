@@ -59,3 +59,5 @@ export interface ActiveUserData {
   email: string
   roleName: string
 }
+
+export const ID_SELECT = { id: true }

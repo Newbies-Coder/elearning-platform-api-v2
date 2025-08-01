@@ -1,0 +1,40 @@
+import { Body, HttpCode, HttpStatus, Post } from '@nestjs/common'
+import { Controller } from '@nestjs/common'
+import { ZodSerializerDto } from 'nestjs-zod'
+import { CourseService } from './course.service'
+import { CreateCourseDTO, CreateCourseResDTO } from './dto/course.dto'
+import { CreateCourseResType } from './course.model'
+import { SellerOnly } from 'src/shared/decorator/role.decorator'
+import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
+import { Auth } from 'src/shared/decorator/auth.decorator'
+import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
+
+@Controller('course')
+export class CourseController {
+  constructor(private readonly courseService: CourseService) {}
+
+  /**
+   * API endpoint to create a new course.
+   *
+   * - Requires user authentication via Bearer token or API Key (OR condition).
+   * - Access restricted to sellers only (`@SellerOnly` guard).
+   * - Returns HTTP 201 (Created) on success.
+   * - The response is serialized using `CreateCourseResDTO`.
+   *
+   * @param userId - ID of the authenticated user creating the course (injected via `@ActiveUser` decorator)
+   * @param body - Course creation payload validated by `CreateCourseDTO`
+   * @returns The newly created course data, typed as `CreateCourseResType`
+   */
+
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Post()
+  @SellerOnly()
+  @HttpCode(HttpStatus.CREATED)
+  @ZodSerializerDto(CreateCourseResDTO)
+  async createCourse(
+    @ActiveUser('userId') userId: number,
+    @Body() body: CreateCourseDTO,
+  ): Promise<CreateCourseResType> {
+    return this.courseService.createCourse(userId, body)
+  }
+}
