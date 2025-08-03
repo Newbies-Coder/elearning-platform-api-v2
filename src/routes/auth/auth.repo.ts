@@ -2,9 +2,15 @@ import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/
 import { UserType } from 'src/shared/models/shared-user.model.'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { ProfileResType, RefreshTokenType, RoleType, VerificationCodeType } from './auth.model'
-import { TypeVerifycationCodeType, UserStatus, userWithRoleSelect } from 'src/shared/constants/auth.constant'
+import {
+  TypeVerifycationCodeType,
+  UserStatus,
+  UserStatusType,
+  userWithRoleSelect,
+} from 'src/shared/constants/auth.constant'
 import { DeviceType, UpdateUserProfileDTO } from './dto/auth.dto'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import { Prisma } from '@prisma/client'
 
 @Injectable()
 export class AuthRepository {
@@ -248,6 +254,7 @@ export class AuthRepository {
       },
     })
   }
+
   /**
    * Get user profile with role for authenticated user.
    *
@@ -257,24 +264,7 @@ export class AuthRepository {
   async findUserIncludeRoleById(userId: number): Promise<ProfileResType> {
     const user = await this.prismaService.user.findUnique({
       where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        fullname: true,
-        username: true,
-        phoneNumber: true,
-        avatar: true,
-        dateOfBirth: true,
-        status: true,
-        createdAt: true,
-        updatedAt: true,
-        role: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
+      select: userWithRoleSelect,
     })
 
     if (!user) {
@@ -297,6 +287,28 @@ export class AuthRepository {
       select: userWithRoleSelect,
     })
   }
+  /**
+   * Reusable method to fetch user with specified fields.
+   * @param userId - The ID of the user.
+   * @param select - Fields to select from the user table.
+   * @returns User data or throws an exception if not found.
+   * @throws BadRequestException if user is not found.
+   */
+  private async fetchUser<T extends Prisma.UserSelect>(
+    userId: number,
+    select: T,
+  ): Promise<ProfileResType | { status: UserStatusType }> {
+    const user = await this.prismaService.user.findUnique({
+      where: { id: userId },
+      select,
+    })
+
+    if (!user) {
+      throw new BadRequestException(ERROR_MESSAGE.AUTH.USER_NOT_FOUND)
+    }
+
+    return user as ProfileResType | { status: UserStatusType }
+  }
 
   /**
    * Validates that the user exists and has ACTIVE status.
@@ -305,28 +317,17 @@ export class AuthRepository {
    * @throws BadRequestException if user not found or not active
    */
   async validateUserStatus(userId: number): Promise<void> {
-    const user = await this.prismaService.user.findUnique({
-      where: { id: userId },
-      select: {
-        status: true,
-      },
-    })
-
-    if (!user) {
-      throw new BadRequestException(ERROR_MESSAGE.AUTH.USER_NOT_FOUND)
-    }
+    const user = await this.fetchUser(userId, { status: true })
 
     // Check user status
-    if (user.status === UserStatus.INACTIVE) {
-      throw new UnauthorizedException(ERROR_MESSAGE.USER.ACCOUNT_INACTIVE)
+    const invalidStatuses = {
+      [UserStatus.INACTIVE]: ERROR_MESSAGE.USER.ACCOUNT_INACTIVE,
+      [UserStatus.BLOCKED]: ERROR_MESSAGE.USER.ACCOUNT_BLOCKED,
+      [UserStatus.SUSPENDED]: ERROR_MESSAGE.USER.ACCOUNT_SUSPENDED,
     }
 
-    if (user.status === UserStatus.BLOCKED) {
-      throw new UnauthorizedException(ERROR_MESSAGE.USER.ACCOUNT_BLOCKED)
-    }
-
-    if (user.status === UserStatus.SUSPENDED) {
-      throw new UnauthorizedException(ERROR_MESSAGE.USER.ACCOUNT_SUSPENDED)
+    if (invalidStatuses[user.status]) {
+      throw new UnauthorizedException(invalidStatuses[user.status])
     }
   }
 }

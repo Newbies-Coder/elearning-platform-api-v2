@@ -26,7 +26,7 @@ export const UserStatus = {
   BLOCKED: 'BLOCKED',
   SUSPENDED: 'SUSPENDED',
 } as const
-
+export type UserStatusType = (typeof UserStatus)[keyof typeof UserStatus]
 export const TypeVerifycationCode = {
   REGISTER: 'REGISTER',
   FORGOT_PASSWORD: 'FORGOT_PASSWORD',
