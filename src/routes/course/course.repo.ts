@@ -6,13 +6,43 @@ import { ID_SELECT } from 'src/shared/constants/auth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { buildCourseData, buildUpdateCourseData } from 'src/shared/helper/course.helper'
 import { ValidationService } from 'src/shared/services/validation.service'
-
+const idSelect = { id: true }
 @Injectable()
 export class CourseRepository {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly validation: ValidationService,
   ) {}
+  /**
+   * Validates course input data (user status, category, hashtags).
+   * @param userId - ID of the user.
+   * @param body - Course creation or update data.
+   * @throws BadRequestException if validation fails.
+   */
+  private async validateCourseInput(userId: number, body: CreateCourseType | UpdateCourseType): Promise<void> {
+    if (!body || Object.keys(body).length === 0) {
+      throw new BadRequestException('Course data cannot be empty')
+    }
+
+    await this.validation.validateUserStatus(userId)
+
+    const { categoryId, hashtagIds = [], title } = body
+
+    if (categoryId && !(await this.checkCategoryExists(categoryId))) {
+      throw new BadRequestException(ERROR_MESSAGE.VALIDATION.CATEGORY.NOT_FOUND)
+    }
+
+    if (hashtagIds.length > 0) {
+      const missingHashtags = await this.findMissingHashtagIds(hashtagIds)
+      if (missingHashtags.length > 0) {
+        throw new BadRequestException(ERROR_MESSAGE.VALIDATION.HASHTAG.NOT_FOUND)
+      }
+    }
+
+    if (title && (await this.isTitleTaken(title, userId))) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.TITLE_ALREADY_EXISTS)
+    }
+  }
 
   /**
    * Count how many draft (pending) courses a user currently has.
@@ -20,12 +50,9 @@ export class CourseRepository {
    * @param userId - ID of the user
    * @returns The number of draft courses created by the user
    */
-  async countDraftCoursesByUser(userId: number): Promise<number> {
-    return await this.prismaService.course.count({
-      where: {
-        createdById: userId,
-        status: CourseStatus.Pending,
-      },
+  async countDraftCoursesByUser(userId: number, status: CourseStatus = CourseStatus.Pending): Promise<number> {
+    return this.prismaService.course.count({
+      where: { createdById: userId, status },
     })
   }
 
@@ -37,25 +64,24 @@ export class CourseRepository {
    * @returns `true` if the title is already taken, otherwise `false`
    */
   async isTitleTaken(title: string, userId: number): Promise<boolean> {
-    const existing = await this.prismaService.course.findFirst({
+    const course = await this.prismaService.course.findFirst({
       where: { title, createdById: userId },
-      select: ID_SELECT,
+      select: idSelect,
     })
-    return Boolean(existing)
+    return !!course
   }
 
   /**
-   * Verify whether a category with the given ID exists.
-   *
-   * @param categoryId - ID of the category
-   * @returns `true` if the category exists, otherwise `false`
+   * Verifies if a category exists by ID.
+   * @param categoryId - ID of the category.
+   * @returns True if the category exists, false otherwise.
    */
   async checkCategoryExists(categoryId: number): Promise<boolean> {
     const category = await this.prismaService.category.findUnique({
       where: { id: categoryId },
-      select: ID_SELECT,
+      select: idSelect,
     })
-    return Boolean(category)
+    return !!category
   }
 
   /**
@@ -75,30 +101,15 @@ export class CourseRepository {
   }
 
   /**
-   * Create a new course with optional category and hashtags.
-   *
-   * Validates that the category and hashtags exist before creation.
-   *
-   * @param userId - ID of the user creating the course
-   * @param body - The course creation payload
-   * @returns Object containing the newly created course's ID and status
-   *
-   * @throws BadRequestException if category or hashtags are invalid
+   * Creates a new course with validated category and hashtags.
+   * @param userId - ID of the user creating the course.
+   * @param body - Course creation data.
+   * @returns Created course's ID and status.
+   * @throws BadRequestException if validation fails.
    */
   async createCourse(userId: number, body: CreateCourseType): Promise<CreateCourseResType> {
+    await this.validateCourseInput(userId, body)
     const { hashtagIds = [], categoryId, ...rest } = body
-
-    // Validate user status
-    await this.validation.validateUserStatus(userId)
-
-    // Validate category and hashtags
-    if (categoryId) {
-      await this.validation.validateCategoryExists(categoryId)
-    }
-
-    if (hashtagIds.length > 0) {
-      await this.validation.validateHashtagIdsExist(hashtagIds)
-    }
 
     const data = buildCourseData(userId, rest, categoryId, hashtagIds)
 
@@ -108,18 +119,15 @@ export class CourseRepository {
     })
   }
   /**
-   * Find a course by ID and verify ownership.
-   *
-   * @param courseId - ID of the course
-   * @param userId - ID of the current user
-   * @returns The course object if found, otherwise null
+   * Finds a course by ID and verifies ownership.
+   * @param courseId - ID of the course.
+   * @param userId - ID of the user.
+   * @returns Course object or null if not found or not owned.
    */
-  async findOwnedCourse(courseId: number, userId: number) {
+  async findCourseByIdAndOwner(courseId: number, userId: number): Promise<any> {
     return this.prismaService.course.findFirst({
-      where: {
-        id: courseId,
-        createdById: userId,
-      },
+      where: { id: courseId, createdById: userId },
+      select: { id: true, status: true, createdById: true },
     })
   }
   /**
@@ -135,34 +143,20 @@ export class CourseRepository {
    * @throws BadRequestException if category or hashtags are invalid
    */
   async updateCourse(courseId: number, userId: number, body: UpdateCourseType): Promise<UpdateCourseResType> {
-    const course = await this.findOwnedCourse(courseId, userId)
+    const course = await this.findCourseByIdAndOwner(courseId, userId)
     if (!course) {
       throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
     }
     // Validate user status
-    await this.validation.validateUserStatus(userId)
+    await this.validateCourseInput(userId, body)
     const { hashtagIds = [], categoryId, ...rest } = body
-
-    if (categoryId) {
-      await this.validation.validateCategoryExists(categoryId)
-    }
-
-    if (hashtagIds.length > 0) {
-      await this.validation.validateHashtagIdsExist(hashtagIds)
-    }
 
     const data = buildUpdateCourseData(userId, rest, categoryId, hashtagIds)
 
-    const updatedCourse = await this.prismaService.course.update({
+    return this.prismaService.course.update({
       where: { id: courseId },
       data,
-      select: {
-        id: true,
-        status: true,
-        updatedAt: true,
-      },
+      select: { id: true, status: true, updatedAt: true },
     })
-
-    return updatedCourse
   }
 }

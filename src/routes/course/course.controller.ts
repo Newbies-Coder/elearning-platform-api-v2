@@ -31,10 +31,7 @@ export class CourseController {
   @SellerOnly()
   @HttpCode(HttpStatus.CREATED)
   @ZodSerializerDto(CreateCourseResDTO)
-  async createCourse(
-    @ActiveUser('userId') userId: number,
-    @Body() body: CreateCourseDTO,
-  ): Promise<CreateCourseResType> {
+  createCourse(@ActiveUser('userId') userId: number, @Body() body: CreateCourseDTO): Promise<CreateCourseResType> {
     return this.courseService.createCourse(userId, body)
   }
   /**
@@ -55,7 +52,7 @@ export class CourseController {
   @SellerOnly()
   @ZodSerializerDto(UpdateCourseResDTO)
   @HttpCode(HttpStatus.OK)
-  async updateCourse(
+  updateCourse(
     @Param('id', ParseIntPipe) id: number,
     @ActiveUser('userId') userId: number,
     @Body() body: UpdateCourseDTO,

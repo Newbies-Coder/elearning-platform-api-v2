@@ -25,7 +25,7 @@ export const ERROR_MESSAGE = {
     TITLE_ALREADY_EXISTS: 'You already have a course with this title.',
     CATEGORY_NOT_FOUND: 'Selected category does not exist.',
     HASHTAGS_INVALID: 'Some selected hashtags do not exist.',
-    NOT_FOUND_OR_FORBIDDEN : 'Course not found or you do not have permission to access it.',
+    NOT_FOUND_OR_FORBIDDEN: 'Course not found or you do not have permission to access it.',
   },
   VALIDATION: {
     FULLNAME_REQUIRED: 'Full name is required',
@@ -62,6 +62,10 @@ export const ERROR_MESSAGE = {
     },
     HASHTAG: {
       INVALID_IDS: 'Hashtag ID must be a valid integer',
+      NOT_FOUND: 'Some hashtags do not exist',
+    },
+    CATEGORY: {
+      NOT_FOUND: 'Category not found',
     },
   },
 }
