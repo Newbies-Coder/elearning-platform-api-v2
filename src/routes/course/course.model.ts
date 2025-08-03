@@ -54,6 +54,15 @@ export const CreateCourseResSchema = z.object({
   id: z.number(),
   status: z.string(),
 })
+export const UpdateCourseSchema = CreateCourseSchema.partial().strict()
+
+export const UpdateCourseResSchema = z.object({
+  id: z.number(),
+  status: z.string(),
+  updatedAt: z.date(),
+})
 
 export type CreateCourseType = z.infer<typeof CreateCourseSchema>
 export type CreateCourseResType = z.infer<typeof CreateCourseResSchema>
+export type UpdateCourseType = z.infer<typeof UpdateCourseSchema>
+export type UpdateCourseResType = z.infer<typeof UpdateCourseResSchema>

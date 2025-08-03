@@ -1,10 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { CourseStatus } from '@prisma/client'
-import { CreateCourseType, CreateCourseResType } from './course.model'
+import { CreateCourseType, CreateCourseResType, UpdateCourseType, UpdateCourseResType } from './course.model'
 import { ID_SELECT } from 'src/shared/constants/auth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
-import { buildCourseData } from 'src/shared/helper/course.helper'
+import { buildCourseData, buildUpdateCourseData } from 'src/shared/helper/course.helper'
 import { ValidationService } from 'src/shared/services/validation.service'
 
 @Injectable()
@@ -106,5 +106,63 @@ export class CourseRepository {
       data,
       select: { id: true, status: true },
     })
+  }
+  /**
+   * Find a course by ID and verify ownership.
+   *
+   * @param courseId - ID of the course
+   * @param userId - ID of the current user
+   * @returns The course object if found, otherwise null
+   */
+  async findOwnedCourse(courseId: number, userId: number) {
+    return this.prismaService.course.findFirst({
+      where: {
+        id: courseId,
+        createdById: userId,
+      },
+    })
+  }
+  /**
+   * Update an existing course with new data.
+   *
+   * Validates that the category and hashtags exist before updating.
+   *
+   * @param courseId - ID of the course to update
+   * @param userId - ID of the user updating the course
+   * @param body - The course update payload
+   * @returns Object containing the updated course's ID, status, and updatedAt timestamp
+   *
+   * @throws BadRequestException if category or hashtags are invalid
+   */
+  async updateCourse(courseId: number, userId: number, body: UpdateCourseType): Promise<UpdateCourseResType> {
+    const course = await this.findOwnedCourse(courseId, userId)
+    if (!course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
+    // Validate user status
+    await this.validation.validateUserStatus(userId)
+    const { hashtagIds = [], categoryId, ...rest } = body
+
+    if (categoryId) {
+      await this.validation.validateCategoryExists(categoryId)
+    }
+
+    if (hashtagIds.length > 0) {
+      await this.validation.validateHashtagIdsExist(hashtagIds)
+    }
+
+    const data = buildUpdateCourseData(userId, rest, categoryId, hashtagIds)
+
+    const updatedCourse = await this.prismaService.course.update({
+      where: { id: courseId },
+      data,
+      select: {
+        id: true,
+        status: true,
+        updatedAt: true,
+      },
+    })
+
+    return updatedCourse
   }
 }

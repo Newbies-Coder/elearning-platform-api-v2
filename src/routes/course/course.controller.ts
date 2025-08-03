@@ -1,9 +1,9 @@
-import { Body, HttpCode, HttpStatus, Post } from '@nestjs/common'
+import { Body, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post } from '@nestjs/common'
 import { Controller } from '@nestjs/common'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { CourseService } from './course.service'
-import { CreateCourseDTO, CreateCourseResDTO } from './dto/course.dto'
-import { CreateCourseResType } from './course.model'
+import { CreateCourseDTO, CreateCourseResDTO, UpdateCourseDTO, UpdateCourseResDTO } from './dto/course.dto'
+import { CreateCourseResType, UpdateCourseResType } from './course.model'
 import { SellerOnly } from 'src/shared/decorator/role.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { Auth } from 'src/shared/decorator/auth.decorator'
@@ -36,5 +36,30 @@ export class CourseController {
     @Body() body: CreateCourseDTO,
   ): Promise<CreateCourseResType> {
     return this.courseService.createCourse(userId, body)
+  }
+  /**
+   * API endpoint to update an existing course.
+   *
+   * - Requires user authentication via Bearer token or API Key (OR condition).
+   * - Access restricted to sellers only (`@SellerOnly` guard).
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `UpdateCourseResDTO`.
+   *
+   * @param id - ID of the course to update (extracted from the URL parameter)
+   * @param userId - ID of the authenticated user updating the course (injected via `@ActiveUser` decorator)
+   * @param body - Course update payload validated by `UpdateCourseDTO`
+   * @returns The updated course data, typed as `UpdateCourseResType`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch(':id')
+  @SellerOnly()
+  @ZodSerializerDto(UpdateCourseResDTO)
+  @HttpCode(HttpStatus.OK)
+  async updateCourse(
+    @Param('id', ParseIntPipe) id: number,
+    @ActiveUser('userId') userId: number,
+    @Body() body: UpdateCourseDTO,
+  ): Promise<UpdateCourseResType> {
+    return this.courseService.updateCourse(userId, id, body)
   }
 }

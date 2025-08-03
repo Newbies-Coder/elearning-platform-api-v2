@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { CourseRepository } from './course.repo'
-import { CreateCourseType, CreateCourseResType } from './course.model'
+import { CreateCourseType, CreateCourseResType, UpdateCourseType, UpdateCourseResType } from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 
 @Injectable()
@@ -43,5 +43,19 @@ export class CourseService {
     await this.validateBusinessRules(userId, body.title)
     // Validate category and hashtags
     return await this.courseRepository.createCourse(userId, body)
+  }
+  /**
+   * Updates an existing course.
+   *
+   * @param userId - ID of the user updating the course
+   * @param courseId - ID of the course to update
+   * @param body - Course update payload including title, description, categoryId, hashtagIds, etc.
+   * @returns The updated course data.
+   *
+   * @throws {BadRequestException} If:
+   * - The provided category or hashtag IDs are invalid.
+   */
+  async updateCourse(userId: number, courseId: number, body: UpdateCourseType): Promise<UpdateCourseResType> {
+    return this.courseRepository.updateCourse(courseId, userId, body)
   }
 }
