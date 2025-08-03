@@ -4,8 +4,6 @@ import { z } from 'zod'
 
 // === Register schema ===
 
-// Trong body truyền thiếu vs không cần truyền roleId đâu em nó và db query mà ;))
-
 export const RegisterBodySchema = UserSchema.pick({
   email: true,
   fullname: true,
@@ -41,7 +39,7 @@ export const VerificationCodeSchema = z.object({
   id: z.number().int().positive(),
   email: z.string().email(),
   code: z.string().length(6, 'OTP code must be exactly 6 digits'),
-  type: z.enum([TypeVerifycationCode.REGISTER, TypeVerifycationCode.FORGOT_PASSWORD]),
+  type: z.enum([TypeVerifycationCode.REGISTER, TypeVerifycationCode.FORGOT_PASSWORD, TypeVerifycationCode.RESET_PASSWORD]),
   expiresAt: z.date(),
   createdAt: z.date(),
 })
@@ -103,6 +101,31 @@ export const RefreshTokenSchema = z.object({
   expiresAt: z.date(),
   createdAt: z.date(),
 })
+
+// === Forgot Password schema ===
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email(),
+  newPassword: z
+      .string()
+      .min(6, 'Password must be at least 6 characters long')
+      .max(100, 'Password must be at most 100 characters long'),
+  confirmNewPassword: z
+      .string()
+      .min(6, 'Confirm password must be at least 6 characters long')
+      .max(100, 'Confirm password must be at most 100 characters long'),
+  code: z.string().length(6, 'OTP code must be exactly 6 digits')
+}).strict().superRefine(({confirmNewPassword, newPassword}, ctx) => {
+  if (confirmNewPassword !== newPassword) {
+    ctx.addIssue ({
+      code: z.ZodIssueCode.custom,
+      message: 'confirmNewPassword does not match newPassword',
+      path: ['confirmNewPassword']
+    })
+  }
+})
+
+export const ResetPasswordSchema = ForgotPasswordSchema
+
 // === Google Authentication State schema ===
 export const AuthStateSchema = DeviceSchema.pick({
   userAgent: true,
@@ -123,6 +146,8 @@ export type VerificationCodeType = z.infer<typeof VerificationCodeSchema>
 export type SendOTPBodyType = z.infer<typeof SendOTPBodySchema>
 export type LoginBodyType = z.infer<typeof LoginBodySchema>
 export type LoginResType = z.infer<typeof LoginResSchema>
+export type ForgotPasswordType = z.infer<typeof ForgotPasswordSchema>
+export type ResetPasswordType = ForgotPasswordType
 export type RefreshTokenBodyType = z.infer<typeof RefreshTokenBodySchema>
 export type RefreshTokenResType = LoginResType
 export type DeviceType = z.infer<typeof DeviceSchema>

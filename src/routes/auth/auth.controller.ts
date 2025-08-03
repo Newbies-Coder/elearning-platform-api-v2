@@ -1,6 +1,19 @@
-import { Controller, Post, Body, Req, Ip, HttpCode, HttpStatus, Get, Query, Res, Inject } from '@nestjs/common'
+import {
+  Controller,
+  Post,
+  Body,
+  Ip,
+  HttpCode,
+  HttpStatus,
+  Get,
+  Query,
+  Res,
+  Inject,
+  UseGuards
+} from '@nestjs/common'
 import { AuthService } from './auth.service'
 import {
+  ForgotPasswordResDTO,
   LoginBodyDTO,
   LoginResDTO,
   LogoutBodyDTO,
@@ -9,6 +22,7 @@ import {
   RefreshTokenResDTO,
   RegisterBodyDTO,
   RegisterResDTO,
+  ResetPasswordResDTO,
   SendOTPBodyDTO,
 } from './dto/auth.dto'
 import { ZodSerializerDto } from 'nestjs-zod'
@@ -20,8 +34,11 @@ import { FacebookService } from './facebook.service'
 import { AuthError } from 'src/shared/constants/auth-error.enum'
 import { handleOAuthCallback } from 'src/shared/helper/oauth.helper'
 import { envConfig } from 'src/shared/config'
-
-
+import { currentUser } from 'src/shared/decorator/currentUser.decorator'
+import { User } from '@prisma/client'
+import { RoleGuard } from 'src/shared/guards/role.guard'
+import { RoleName } from 'src/shared/constants/role.constant'
+import { Roles } from 'src/shared/decorator/roles.decorator'
 
 @Controller('auth')
 export class AuthController {
@@ -36,6 +53,11 @@ export class AuthController {
     this.facebookRedirectBase = new URL(envConfig.facebookClientRedirectUri)
   }
 
+  /**
+   * Registers a new user with email/phone and password.
+   * @param body - The user registration data.
+   * @returns Registered user info and tokens.
+   */
   @Post('register')
   @IsPublic()
   @ZodSerializerDto(RegisterResDTO)
@@ -43,6 +65,11 @@ export class AuthController {
     return await this.authService.register(body)
   }
 
+  /**
+   * Sends OTP to the provided email or phone.
+   * @param body - Contains destination to send OTP.
+   * @returns A message confirming OTP sent.
+   */
   @Post('otp')
   @IsPublic()
   @ZodSerializerDto(MessageResDTO)
@@ -50,6 +77,13 @@ export class AuthController {
     return await this.authService.sendOTP(body)
   }
 
+  /**
+   * Authenticates a user using email/phone and password.
+   * @param body - Login credentials.
+   * @param userAgent - The client's user agent string.
+   * @param ip - The client's IP address.
+   * @returns Access and refresh tokens.
+   */
   @Post('login')
   @ZodSerializerDto(LoginResDTO)
   async login(@Body() body: LoginBodyDTO, @UserAgent() userAgent: string, @Ip() ip: string) {
@@ -60,6 +94,13 @@ export class AuthController {
     })
   }
 
+   /**
+   * Refreshes the access token using a valid refresh token.
+   * @param body - The refresh token data.
+   * @param userAgent - The client's user agent string.
+   * @param ip - The client's IP address.
+   * @returns New access and refresh tokens.
+   */
   @Post('refresh-token')
   @IsPublic()
   @HttpCode(HttpStatus.OK)
@@ -72,12 +113,60 @@ export class AuthController {
     })
   }
 
+
+  /**
+   * Logs out a user by revoking their refresh token.
+   * @param body - Contains the refresh token to revoke.
+   * @returns A success message.
+   */
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(MessageResDTO)
   async logout(@Body() body: LogoutBodyDTO) {
     return await this.authService.logout(body)
   }
+
+
+   /**
+   * Sends a reset password link or OTP to the user.
+   * @param body - Contains email/phone of the user.
+   * @returns A message indicating the request result.
+   */
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @IsPublic()
+  @ZodSerializerDto(MessageResDTO)
+  async forgotPassword(@Body() body: ForgotPasswordResDTO) {
+    return await this.authService.forgotPassword(body)
+  }
+
+   /**
+   * Resets the user password using provided token or OTP.
+   * @param body - Contains new password and verification data.
+   * @returns A message confirming password reset.
+   */
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @IsPublic()
+  @ZodSerializerDto(MessageResDTO)
+  async resetPassword(@Body() body: ResetPasswordResDTO) {
+    return await this.authService.resetPassword(body)
+  }
+
+  /**
+   * Retrieves the currently authenticated user.
+   * Only accessible by Admin users.
+   * @param currentUser - The authenticated user object.
+   * @returns The current user's details.
+   */
+  @Get('current-user')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RoleGuard)
+  @Roles(RoleName.Admin)
+  async getCurrentUser(@currentUser() currentUser: User) {
+    return currentUser
+  }
+
   /**
    * Generates the Google OAuth authorization URL.
    *
@@ -85,7 +174,6 @@ export class AuthController {
    * @param ip - The client's IP address.
    * @returns The authorization URL.
    */
-
   @Get('google')
   @IsPublic()
   async getGoogleAuthUrl(@UserAgent() userAgent: string, @Ip() ip: string) {

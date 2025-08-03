@@ -17,6 +17,10 @@ export class AccessTokenGuard implements CanActivate {
     try {
       const decoded = await this.tokenService.verifyAccessToken(token)
       request[REQUEST_USER_KEY] = decoded
+      request.user = {
+        ...decoded,
+        permissions: decoded.permissions,
+      }
       return true
     } catch (error) {
       throw new UnauthorizedException('Invalid access token')
