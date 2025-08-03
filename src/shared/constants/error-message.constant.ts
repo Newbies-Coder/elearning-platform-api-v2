@@ -59,5 +59,8 @@ export const ERROR_MESSAGE = {
       ISPREORDER_INVALID: 'isPreorder must be a boolean',
       PREVIEW_DESCRIPTION_INVALID: 'Preview description must be a string',
     },
+    HASHTAG: {
+      INVALID_IDS: 'Hashtag ID must be a valid integer',
+    },
   },
 }

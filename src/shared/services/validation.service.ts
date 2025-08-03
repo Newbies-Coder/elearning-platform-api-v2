@@ -36,7 +36,7 @@ export class ValidationService {
     const missing = hashtagIds.filter((id) => !foundIds.has(id))
 
     if (missing.length > 0) {
-      throw new BadRequestException(`Invalid hashtag IDs: [${missing.join(', ')}]`)
+      throw new BadRequestException(ERROR_MESSAGE.VALIDATION.HASHTAG.INVALID_IDS)
     }
   }
 
