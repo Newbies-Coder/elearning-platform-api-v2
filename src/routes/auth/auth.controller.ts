@@ -1,16 +1,4 @@
-import {
-  Controller,
-  Post,
-  Body,
-  Ip,
-  HttpCode,
-  HttpStatus,
-  Get,
-  Query,
-  Res,
-  Inject,
-  UseGuards
-} from '@nestjs/common'
+import { Controller, Post, Body, Req, Ip, HttpCode, HttpStatus, Get, Query, Res, Inject, Patch, UseGuards } from '@nestjs/common'
 import { AuthService } from './auth.service'
 import {
   ForgotPasswordResDTO,
@@ -18,16 +6,18 @@ import {
   LoginResDTO,
   LogoutBodyDTO,
   MessageResDTO,
+  ProfileResDTO,
   RefreshTokenBodyDTO,
   RefreshTokenResDTO,
   RegisterBodyDTO,
   RegisterResDTO,
   ResetPasswordResDTO,
   SendOTPBodyDTO,
+  UpdateUserProfileDTO,
 } from './dto/auth.dto'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { UserAgent } from 'src/shared/decorator/user-agent.decorator'
-import { IsPublic } from 'src/shared/decorator/auth.decorator'
+import { Auth, IsPublic } from 'src/shared/decorator/auth.decorator'
 import { GoogleService } from './google.service'
 import { Response } from 'express'
 import { FacebookService } from './facebook.service'
@@ -39,6 +29,9 @@ import { User } from '@prisma/client'
 import { RoleGuard } from 'src/shared/guards/role.guard'
 import { RoleName } from 'src/shared/constants/role.constant'
 import { Roles } from 'src/shared/decorator/roles.decorator'
+import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
+import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
+import { ProfileResType } from './auth.model'
 
 @Controller('auth')
 export class AuthController {
@@ -241,5 +234,35 @@ export class AuthController {
     )
 
     return res.redirect(redirectUrl.toString())
+  }
+  /**
+   * Retrieves the authenticated user's profile.
+   *
+   * @param userId - The ID of the authenticated user.
+   * @returns The user's profile information.
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Get('profile')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(ProfileResDTO)
+  async getProfile(@ActiveUser('userId') userId: number): Promise<ProfileResType> {
+    return await this.authService.getUserProfile(userId)
+  }
+  /**
+   * Updates the authenticated user's profile.
+   *
+   * @param userId - The ID of the authenticated user.
+   * @param body - The updated profile information.
+   * @returns The updated user's profile information.
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch('profile')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(ProfileResDTO)
+  async updateProfile(
+    @ActiveUser('userId') userId: number,
+    @Body() body: UpdateUserProfileDTO,
+  ): Promise<ProfileResType> {
+    return await this.authService.updateUserProfile(userId, body)
   }
 }

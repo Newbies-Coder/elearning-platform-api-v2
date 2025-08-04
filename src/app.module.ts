@@ -6,9 +6,10 @@ import CustomZodValidationPipe from './shared/pipes/custom-zod-validation.pipe'
 import { ZodSerializerInterceptor } from 'nestjs-zod'
 import { HttpExceptionFilter } from './shared/filters/http-exception.filter'
 import { UsersModule } from './routes/users/users.module'
+import { CourseModule } from './routes/course/course.module';
 
 @Module({
-  imports: [SharedModule, AuthModule, UsersModule],
+  imports: [SharedModule, AuthModule, CourseModule, UsersModule],
   controllers: [],
   providers: [
     {
