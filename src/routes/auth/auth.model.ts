@@ -1,4 +1,5 @@
 import { TypeVerifycationCode } from 'src/shared/constants/auth.constant'
+import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { UserSchema } from 'src/shared/models/shared-user.model.'
 import { z } from 'zod'
 
@@ -114,6 +115,56 @@ export const OAuthCallbackQuerySchema = z.object({
   state: z.string(),
 })
 
+// === Profile Response Schema ===
+export const ProfileResSchema = UserSchema.pick({
+  id: true,
+  email: true,
+  fullname: true,
+  username: true,
+  phoneNumber: true,
+  avatar: true,
+  dateOfBirth: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  phoneNumber: z.string().refine((val) => val === 'N/A' || val.length >= 10, {
+    message: 'Phone number must be at least 10 characters or "N/A"',
+  }),
+  role: RoleSchema.pick({
+    id: true,
+    name: true,
+  }),
+})
+export const UpdateUserProfileSchema = z
+  .object({
+    fullname: z
+      .string()
+      .min(1, { message: ERROR_MESSAGE.VALIDATION.FULLNAME_REQUIRED })
+      .max(100, { message: ERROR_MESSAGE.VALIDATION.FULLNAME_MAX })
+      .optional(),
+
+    username: z
+      .string()
+      .min(3, { message: ERROR_MESSAGE.VALIDATION.USERNAME_MIN })
+      .max(30, { message: ERROR_MESSAGE.VALIDATION.USERNAME_MAX })
+      .regex(/^[a-zA-Z0-9_]+$/, {
+        message: ERROR_MESSAGE.VALIDATION.USERNAME_INVALID,
+      })
+      .optional(),
+
+    phoneNumber: z
+      .string()
+      .regex(/^[0-9+]+$/, { message: ERROR_MESSAGE.VALIDATION.PHONE_INVALID })
+      .min(9, { message: ERROR_MESSAGE.VALIDATION.PHONE_MIN })
+      .max(15, { message: ERROR_MESSAGE.VALIDATION.PHONE_MAX })
+      .optional(),
+
+    avatar: z.string().url({ message: ERROR_MESSAGE.VALIDATION.AVATAR_INVALID_URL }).optional(),
+
+    dateOfBirth: z.coerce.date({ errorMap: () => ({ message: ERROR_MESSAGE.VALIDATION.DOB_INVALID }) }).optional(),
+  })
+  .strict()
 
 export const LogoutBodySchema = RefreshTokenBodySchema
 
@@ -130,4 +181,5 @@ export type RoleType = z.infer<typeof RoleSchema>
 export type RefreshTokenType = z.infer<typeof RefreshTokenSchema>
 export type LogoutBodyType = RefreshTokenBodyType
 export type AuthStateType = z.infer<typeof AuthStateSchema>
-
+export type ProfileResType = z.infer<typeof ProfileResSchema>
+export type UpdateUserProfileType = z.infer<typeof UpdateUserProfileSchema>
