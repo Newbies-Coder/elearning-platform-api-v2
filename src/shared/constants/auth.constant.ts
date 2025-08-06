@@ -26,7 +26,7 @@ export const UserStatus = {
   BLOCKED: 'BLOCKED',
   SUSPENDED: 'SUSPENDED',
 } as const
-
+export type UserStatusType = (typeof UserStatus)[keyof typeof UserStatus]
 export const TypeVerifycationCode = {
   REGISTER: 'REGISTER',
   FORGOT_PASSWORD: 'FORGOT_PASSWORD',
@@ -34,3 +34,31 @@ export const TypeVerifycationCode = {
 } as const
 
 export type TypeVerifycationCodeType = (typeof TypeVerifycationCode)[keyof typeof TypeVerifycationCode]
+
+export const userWithRoleSelect = {
+  id: true,
+  email: true,
+  fullname: true,
+  username: true,
+  phoneNumber: true,
+  avatar: true,
+  dateOfBirth: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  role: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+} as const
+export type UserWithRoleSelectType = typeof userWithRoleSelect
+
+export interface ActiveUserData {
+  userId: number
+  email: string
+  roleName: string
+}
+
+export const ID_SELECT = { id: true }
