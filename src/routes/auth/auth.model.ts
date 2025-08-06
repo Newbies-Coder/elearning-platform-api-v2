@@ -137,9 +137,20 @@ export const OAuthCallbackQuerySchema = z.object({
   state: z.string(),
 })
 
+export const UserWithPermissionsDto = UserSchema.pick({
+  id: true,
+  email: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  roleName: z.string().nullable(),
+  permissions: z.array(z.string()),
+})
+
 
 export const LogoutBodySchema = RefreshTokenBodySchema
 
+export type UserWithPermissionsType = z.infer<typeof UserWithPermissionsDto>
 export type RegisterBodyType = z.infer<typeof RegisterBodySchema>
 export type RegisterResType = z.infer<typeof RegisterResSchema>
 export type VerificationCodeType = z.infer<typeof VerificationCodeSchema>

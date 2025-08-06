@@ -39,6 +39,7 @@ import { User } from '@prisma/client'
 import { RoleGuard } from 'src/shared/guards/role.guard'
 import { RoleName } from 'src/shared/constants/role.constant'
 import { Roles } from 'src/shared/decorator/roles.decorator'
+import { AuthenticationGuard } from 'src/shared/guards/authentication.guard'
 
 @Controller('auth')
 export class AuthController {
@@ -161,9 +162,10 @@ export class AuthController {
    */
   @Get('current-user')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(RoleGuard)
-  @Roles(RoleName.Admin)
-  async getCurrentUser(@currentUser() currentUser: User) {
+  // @UseGuards(RoleGuard)
+  // @Roles(RoleName.Client)
+  async findOne(@currentUser() currentUser: User) {
+    console.log(currentUser)
     return currentUser
   }
 

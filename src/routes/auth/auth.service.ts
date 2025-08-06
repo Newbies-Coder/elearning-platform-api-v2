@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   Request,
   UnauthorizedException,
   UnprocessableEntityException,
@@ -18,6 +19,7 @@ import {
   RegisterBodyType,
   ResetPasswordType,
   SendOTPBodyType,
+  UserWithPermissionsDto,
 } from './auth.model'
 import { AuthRepository } from './auth.repo'
 import { SharedUserRepository } from 'src/shared/repositories/shared-user.repo'
@@ -30,6 +32,7 @@ import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { v4 as uuidv4 } from 'uuid'
 import { EmailNotExistsException, InvalidOTPException, InvalidOTPExpiredExcepton } from './auth.error'
+import { AuthMessages } from 'src/shared/constants/message.constant'
 
 @Injectable()
 export class AuthService {
@@ -74,30 +77,46 @@ export class AuthService {
   }
 
   /**
-   * Retrieves a user along with role and list of permissions.
-   * Useful for RBAC and access control.
+   * Retrieves a user along with their role and permissions for RBAC.
+   * @param userId - The ID of the user
+   * @returns User details with role name and permissions
+   * @throws NotFoundException if the user is not found
+   * @example
+   * await getUserWithPermissions(1);
    */
   async getUserWithPermissions(userId: number) {
     const user = await this.prismaService.user.findUnique({
       where: { id: userId },
-      include: {
+      select: {
+        id: true,
+        email: true,
+        createdAt: true,
+        updatedAt: true,
         role: {
-          include: {
-            permissions: true,
+          select: {
+            name: true,
+            permissions: {
+              select: { name: true },
+            },
           },
         },
       },
     })
 
-    if (!user) return null
-
-    const permissions = user.role.permissions.map((p) => p.name) ?? []
-
-    return {
-      ...user,
-      roleName: user.role.name,
-      permissions,
+    if (!user) {
+      throw new NotFoundException(`User with ID ${userId} not found`)
     }
+
+    const permissions = user.role?.permissions.map((p) => p.name) ?? []
+
+    return UserWithPermissionsDto.parse({
+      id: user.id,
+      email: user.email,
+      roleName: user.role?.name,
+      permissions,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    })
   }
 
   /**
@@ -145,7 +164,7 @@ export class AuthService {
                 name: true,
                 permissions: {
                   select: {
-                    name: true, // ✅ chỉ lấy tên quyền
+                    name: true,
                   },
                 },
               },
@@ -383,37 +402,12 @@ export class AuthService {
    * @throws EmailNotExistsException if email not found.
    */
   async forgotPassword(body: ForgotPasswordType) {
-    try {
-      // step 1: kiểm tra xem email user có tồn tại hay không
-      const user = await this.shareUserRepository.findUnique({ email: body.email })
-      if (!user) {
-        throw EmailNotExistsException
-      }
-
-      // step 2: kiểm tra otp có tồn tại không
-      await this.validateVerificationCode({
-        email: body.email,
-        code: body.code,
-        type: TypeVerifycationCode.FORGOT_PASSWORD,
-      })
-
-      const hasdedPassword = await this.hashingService.hashPassword(body.newPassword)
-
-      await Promise.all([
-        this.authRepository.updateUser({ email: body.email }, { password: hasdedPassword }),
-        this.authRepository.deleteVerificationCode({
-          email: body.email,
-          code: body.code,
-          type: TypeVerifycationCode.FORGOT_PASSWORD,
-        }),
-      ])
-      return { message: 'Change password successfully' }
-    } catch (error) {
-      if (isNotFoundPrismaError(error)) {
-        throw EmailNotExistsException
-      }
-      throw error
-    }
+    return await this.handlePasswordReset({
+      email: body.email,
+      newPassword: body.newPassword,
+      code: body.code,
+      type: TypeVerifycationCode.FORGOT_PASSWORD,
+    })
   }
 
   /**
@@ -421,39 +415,56 @@ export class AuthService {
    * @throws EmailNotExistsException if email not found.
    */
   async resetPassword(body: ResetPasswordType) {
-    try {
-      // step 1: kiểm tra xem email user có tồn tại hay không
-      const user = await this.shareUserRepository.findUnique({ email: body.email })
-      if (!user) {
-        throw EmailNotExistsException
-      }
-
-      // step 2: kiểm tra otp có tồn tại không
-      await this.validateVerificationCode({
-        email: body.email,
-        code: body.code,
-        type: TypeVerifycationCode.RESET_PASSWORD,
-      })
-
-      const hasdedPassword = await this.hashingService.hashPassword(body.newPassword)
-
-      await Promise.all([
-        this.authRepository.updateUser({ email: body.email }, { password: hasdedPassword }),
-        this.authRepository.deleteVerificationCode({
-          email: body.email,
-          code: body.code,
-          type: TypeVerifycationCode.RESET_PASSWORD,
-        }),
-      ])
-      return { message: 'Change password successfully' }
-    } catch (error) {
-      if (isNotFoundPrismaError(error)) {
-        throw EmailNotExistsException
-      }
-      throw error
-    }
+    return await this.handlePasswordReset({
+      email: body.email,
+      newPassword: body.newPassword,
+      code: body.code,
+      type: TypeVerifycationCode.RESET_PASSWORD,
+    })
   }
+  /**
+   * Handles the password reset process using a verification code.
+   *
+   * This method performs the following steps:
+   * 1. Verifies that a user with the given email exists.
+   * 2. Validates the provided OTP code based on its type (e.g., FORGOT_PASSWORD, RESET_PASSWORD).
+   * 3. Hashes the new password securely.
+   * 4. Updates the user's password and deletes the used verification code in parallel.
+   * @param {string} email - The email of the user requesting password reset.
+   * @param {string} newPassword - The new password to be set for the user.
+   * @param {string} code - The verification code (OTP) used to authorize the password reset.
+   * @param {TypeVerifycationCodeType} type - The type of verification (e.g., FORGOT_PASSWORD, RESET_PASSWORD).
+   * @returns {Promise<{ message: string }>} A success message indicating the password has been changed.
+   * @throws {EmailNotExistsException} If the user with the given email does not exist.
+   * @throws {Error} If OTP validation fails or password update encounters an error.
+   */
+  async handlePasswordReset({
+    email,
+    newPassword,
+    code,
+    type,
+  }: {
+    email: string
+    newPassword: string
+    code: string
+    type: TypeVerifycationCodeType
+  }) {
+    const user = await this.shareUserRepository.findUnique({ email })
+    if (!user) {
+      throw EmailNotExistsException
+    }
 
+    await this.validateVerificationCode({ email, code, type })
+
+    const hashedPassword = await this.hashingService.hashPassword(newPassword)
+
+    await Promise.all([
+      this.authRepository.updateUser({ email }, { password: hashedPassword }),
+      this.authRepository.deleteVerificationCode({ email, code, type }),
+    ])
+
+    return { message: AuthMessages.PASSWORD_CHANGED_SUCCESSFULLY }
+  }
   /**
    * Verifies refresh token, deletes old one, generates new tokens.
    * @throws UnauthorizedException if token is invalid or revoked.
