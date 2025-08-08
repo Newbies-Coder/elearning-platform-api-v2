@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { CourseStatus } from '@prisma/client'
+import { CourseStatus, Prisma } from '@prisma/client'
 import { CreateCourseType, CreateCourseResType, UpdateCourseType, UpdateCourseResType } from './course.model'
 import { ID_SELECT } from 'src/shared/constants/auth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
-import { buildCourseData, buildUpdateCourseData } from 'src/shared/helper/course.helper'
+import { buildCourseData, buildUpdateCourseData, diagnoseCourseFailure } from 'src/shared/helper/course.helper'
 import { ValidationService } from 'src/shared/services/validation.service'
+import { CourseBasicInfo } from 'src/shared/@types/course.type'
+import { COURSE_BASIC_SELECT } from 'src/shared/constants/constants'
 const idSelect = { id: true }
 @Injectable()
 export class CourseRepository {
@@ -13,6 +15,10 @@ export class CourseRepository {
     private readonly prismaService: PrismaService,
     private readonly validation: ValidationService,
   ) {}
+
+  private async validateActorForCourseMutation(userId: number): Promise<void> {
+    await this.validation.validateUserStatus(userId)
+  }
   /**
    * Validates course input data (user status, category, hashtags).
    * @param userId - ID of the user.
@@ -157,6 +163,66 @@ export class CourseRepository {
       where: { id: courseId },
       data,
       select: { id: true, status: true, updatedAt: true },
+    })
+  }
+  /**
+   * Find an ACTIVE (not soft-deleted) course by id & owner.
+   */
+  async findCourseByIdAndOwnerActive(courseId: number, userId: number): Promise<CourseBasicInfo | null> {
+    return this.prismaService.course.findFirst({
+      where: { id: courseId, createdById: userId, isDelete: false },
+      select: COURSE_BASIC_SELECT,
+    })
+  }
+
+  /**
+   * Soft delete a course (mark isDelete=true, set deletedAt, set status to Pending).
+   * Requires ownership and that the course is currently ACTIVE.
+   */
+  async softDeleteCourse(courseId: number, userId: number): Promise<CourseBasicInfo> {
+    // Ensure user is active & allowed to mutate course
+    await this.validateActorForCourseMutation(userId)
+
+    return this.prismaService.$transaction(async (tx) => {
+      // Update only if course matches all conditions
+      const updated = await tx.course.updateMany({
+        where: { id: courseId, createdById: userId, isDelete: false, status: CourseStatus.Pending },
+        data: { isDelete: true, deletedAt: new Date(), status: CourseStatus.Pending },
+      })
+
+      // If no rows updated → diagnose reason and throw a specific exception
+      if (updated.count === 0) {
+        await diagnoseCourseFailure(tx, courseId, userId, 'softDelete')
+      }
+
+      // Return the updated course basic info
+      return tx.course.findUniqueOrThrow({ where: { id: courseId }, select: COURSE_BASIC_SELECT })
+    })
+  }
+
+  /**
+   * Restore a previously soft-deleted course (isDelete=false, deletedAt=null).
+   * Requires ownership and that the course is currently SOFT-DELETED.
+   */
+  async restoreCourse(courseId: number, userId: number): Promise<CourseBasicInfo> {
+    // Ensure user is active & allowed to mutate course
+    await this.validateActorForCourseMutation(userId)
+
+    return this.prismaService.$transaction(async (tx) => {
+      // Update only if course is soft-deleted
+      const updated = await tx.course.updateMany({
+        where: { id: courseId, createdById: userId, isDelete: true },
+        data: { isDelete: false, deletedAt: null },
+      })
+
+      if (updated.count === 0) {
+        await diagnoseCourseFailure(tx, courseId, userId, 'restore')
+      }
+      // Return the restored course basic info
+      return tx.course.findUniqueOrThrow({
+        where: { id: courseId },
+        select: COURSE_BASIC_SELECT,
+      })
     })
   }
 }

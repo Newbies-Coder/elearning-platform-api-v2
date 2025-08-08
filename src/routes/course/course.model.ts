@@ -62,6 +62,7 @@ export const UpdateCourseResSchema = z.object({
   updatedAt: z.date(),
 })
 
+
 export type CreateCourseType = z.infer<typeof CreateCourseSchema>
 export type CreateCourseResType = z.infer<typeof CreateCourseResSchema>
 export type UpdateCourseType = z.infer<typeof UpdateCourseSchema>

@@ -2,7 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common'
 import { CourseRepository } from './course.repo'
 import { CreateCourseType, CreateCourseResType, UpdateCourseType, UpdateCourseResType } from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
-
+import { MESSAGES } from 'src/shared/constants/succes-message.constant'
+import { CourseAlreadyDeletedException, CourseNotDeletedException } from 'src/shared/constants/course-error.constant'
 @Injectable()
 export class CourseService {
   constructor(private readonly courseRepository: CourseRepository) {}
@@ -57,5 +58,33 @@ export class CourseService {
    */
   async updateCourse(userId: number, courseId: number, body: UpdateCourseType): Promise<UpdateCourseResType> {
     return this.courseRepository.updateCourse(courseId, userId, body)
+  }
+
+  /**
+   * Soft-delete a course owned by the given user.
+   *
+   * @param userId - ID of the user performing the delete.
+   * @param courseId - ID of the course to soft delete.
+   * @returns An object containing a success message.
+   *
+   * @throws CourseAlreadyDeletedException - If the course is not found, not owned by the user, or already deleted.
+   */
+  async deleteCourse(userId: number, courseId: number) {
+    await this.courseRepository.softDeleteCourse(courseId, userId)
+    return { message: MESSAGES.COURSE.DELETED }
+  }
+
+  /**
+   * Restore a previously soft-deleted course owned by the given user.
+   *
+   * @param userId - ID of the user performing the restore.
+   * @param courseId - ID of the course to restore.
+   * @returns An object containing a success message.
+   *
+   * @throws BadRequestException - If the course is not found, not owned by the user, or not deleted.
+   */
+  async restoreCourse(userId: number, courseId: number): Promise<{ message: string }> {
+    await this.courseRepository.restoreCourse(courseId, userId)
+    return { message: MESSAGES.COURSE.RESTORED }
   }
 }

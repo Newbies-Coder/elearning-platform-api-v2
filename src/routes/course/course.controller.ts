@@ -1,4 +1,4 @@
-import { Body, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post } from '@nestjs/common'
+import { Body, Delete, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post } from '@nestjs/common'
 import { Controller } from '@nestjs/common'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { CourseService } from './course.service'
@@ -8,6 +8,7 @@ import { SellerOnly } from 'src/shared/decorator/role.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
+import { MessageResDTO } from 'src/shared/dto/response.dto'
 
 @Controller('course')
 export class CourseController {
@@ -58,5 +59,29 @@ export class CourseController {
     @Body() body: UpdateCourseDTO,
   ): Promise<UpdateCourseResType> {
     return this.courseService.updateCourse(userId, id, body)
+  }
+
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @SellerOnly()
+  @Delete(':id')
+  @ZodSerializerDto(MessageResDTO)
+  @HttpCode(HttpStatus.OK)
+  deleteCourse(
+    @Param('id', ParseIntPipe) id: number,
+    @ActiveUser('userId') userId: number,
+  ): Promise<{ message: string }> {
+    return this.courseService.deleteCourse(userId, id)
+  }
+
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @SellerOnly()
+  @Patch(':id/restore')
+  @ZodSerializerDto(MessageResDTO)
+  @HttpCode(HttpStatus.OK)
+  restoreCourse(
+    @Param('id', ParseIntPipe) id: number,
+    @ActiveUser('userId') userId: number,
+  ): Promise<{ message: string }> {
+    return this.courseService.restoreCourse(userId, id)
   }
 }
