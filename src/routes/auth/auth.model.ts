@@ -166,6 +166,11 @@ export const UpdateUserProfileSchema = z
   })
   .strict()
 
+export const UpdateAvatarResSchema = z.object({
+  message: z.string(),
+  avatar: z.string().url().nullable(),
+})
+
 export const LogoutBodySchema = RefreshTokenBodySchema
 
 export type RegisterBodyType = z.infer<typeof RegisterBodySchema>
@@ -183,3 +188,4 @@ export type LogoutBodyType = RefreshTokenBodyType
 export type AuthStateType = z.infer<typeof AuthStateSchema>
 export type ProfileResType = z.infer<typeof ProfileResSchema>
 export type UpdateUserProfileType = z.infer<typeof UpdateUserProfileSchema>
+export type UpdateAvatarResType = z.infer<typeof UpdateAvatarResSchema>

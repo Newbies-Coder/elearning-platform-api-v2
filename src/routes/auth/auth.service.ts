@@ -16,6 +16,7 @@ import {
   RefreshTokenBodyType,
   RegisterBodyType,
   SendOTPBodyType,
+  UpdateAvatarResType,
   UpdateUserProfileType,
 } from './auth.model'
 import { AuthRepository } from './auth.repo'
@@ -31,6 +32,9 @@ import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
 import { v4 as uuidv4 } from 'uuid'
 import { validateUserStatus } from 'src/shared/utils/auth.util'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import { UserNotFoundException } from 'src/shared/constants/file-error.constant'
+import { MESSAGES } from 'src/shared/constants/succes-message.constant'
+
 
 @Injectable()
 export class AuthService {
@@ -414,5 +418,26 @@ export class AuthService {
     await this.authRepository.validateUserStatus(userId)
 
     return this.authRepository.updateUserProfile(userId, body)
+  }
+  /**
+   * Updates the avatar URL of the user.
+   *
+   * @param userId - The ID of the user.
+   * @param avatarUrl - The new avatar URL.
+   * @returns The updated avatar URL.
+   */
+  async updateUserAvatar(userId: number, avatarUrl: string): Promise<UpdateAvatarResType> {
+    const user = await this.authRepository.findUserById(userId)
+    if (!user) {
+      throw UserNotFoundException
+    }
+
+    await this.authRepository.validateUserStatus(userId)
+
+    const updated = await this.authRepository.updateAvatarUser(userId, { avatar: avatarUrl })
+    return {
+      message: MESSAGES.USER.AVATAR_UPDATED,
+      avatar: updated.avatar,
+    }
   }
 }
