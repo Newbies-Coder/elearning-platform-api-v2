@@ -29,7 +29,6 @@ import { User } from '@prisma/client'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { ProfileResType } from './auth.model'
-import { AdminOnly, ClientOnly, SellerOnly } from 'src/shared/decorator/role.decorator'
 
 @Controller('auth')
 export class AuthController {
@@ -152,7 +151,6 @@ export class AuthController {
    */
   @Get('current-user')
   @HttpCode(HttpStatus.OK)
-  @ClientOnly()
   async findOne(@currentUser() currentUser: User) {
     console.log(currentUser)
     return currentUser
@@ -241,7 +239,6 @@ export class AuthController {
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Get('profile')
-  @SellerOnly()
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(ProfileResDTO)
   async getProfile(@ActiveUser('userId') userId: number): Promise<ProfileResType> {

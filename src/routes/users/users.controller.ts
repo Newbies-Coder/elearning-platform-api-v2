@@ -1,9 +1,8 @@
-import { Controller, Get, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { GetAllUsersResponseDTO } from './dto/users.dto';
-import { PermissionGuard } from 'src/shared/guards/permission.guard';
-import { Permissions } from 'src/shared/decorator/permissions.decorator';
+import { RequireAdminRole } from 'src/shared/decorator/role.decorator';
 
 @Controller('users')
 export class UsersController {
@@ -12,13 +11,11 @@ export class UsersController {
   /**
    * GET /users
    * Retrieves a list of all users in the system.
-   *
    * @returns An array of user objects.
    * @status 200 - Successful response
    */
-  @UseGuards(PermissionGuard)
-  @Permissions('admin.read')
   @Get()
+  @RequireAdminRole()
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(GetAllUsersResponseDTO)
   async getAllUsers() {
