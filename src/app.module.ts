@@ -7,9 +7,11 @@ import { ZodSerializerInterceptor } from 'nestjs-zod'
 import { HttpExceptionFilter } from './shared/filters/http-exception.filter'
 import { UsersModule } from './routes/users/users.module'
 import { CourseModule } from './routes/course/course.module'
+import { RoleModule } from './routes/role/role.module'
+import { PermissionModule } from './routes/permission/permission.module'
 
 @Module({
-  imports: [SharedModule, AuthModule, CourseModule, UsersModule],
+  imports: [SharedModule, AuthModule, CourseModule, UsersModule, RoleModule, PermissionModule],
   controllers: [],
   providers: [
     {

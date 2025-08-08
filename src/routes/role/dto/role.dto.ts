@@ -1,0 +1,12 @@
+import { createZodDto } from "nestjs-zod";
+import { AssignPermissionsToRoleSchema, AssignPermissionToRoleResSchema, CreateRoleBodySchema, CreateRoleResSchema, RoleIdParamSchema } from "../role.model";
+
+export class CreateRoleResDTO extends createZodDto(CreateRoleResSchema) {}
+
+export class CreateRoleBodyDTO extends createZodDto(CreateRoleBodySchema) {}
+
+export class AssignPermissionToRoleResDTO extends createZodDto(AssignPermissionToRoleResSchema) {}
+
+export class RoleIdParamDTO extends createZodDto(RoleIdParamSchema){}
+
+export class AssignPermissionToRoleDTO extends createZodDto(AssignPermissionsToRoleSchema) {}
