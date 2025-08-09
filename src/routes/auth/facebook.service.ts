@@ -96,12 +96,14 @@ export class FacebookService {
       await this.authService.deleteRefreshTokensForDevice(user.id, device.id)
 
       // Step 8: Generate access & refresh tokens
+      const permissions = user.role?.permissions?.map(p => p.name) ?? []
       return this.authService.generateAccessAndRefreshToken({
         userId: user.id,
         email: user.email,
         deviceId: device.id,
         roleId: user.role.id,
         roleName: user.role.name,
+        permissions,
       })
     } catch (error) {
       console.error(`Facebook callback failed: ${error.message}`)

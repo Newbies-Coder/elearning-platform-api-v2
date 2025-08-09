@@ -6,6 +6,7 @@ export interface AccessTokenPayload {
   roleName: string
   iat: number
   exp: number
+  permissions: string[];
 }
 
 export interface RefreshTokenPayload {
