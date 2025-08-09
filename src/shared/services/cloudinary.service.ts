@@ -41,6 +41,7 @@ export class CloudinaryService {
       .resize(CFG.SIZE, CFG.SIZE, { fit: CFG.FIT, position: CFG.POSITION })
 
     const mime = file.mimetype.toLowerCase()
+    // Choose output encoder based on MIME; fall back to JPEG for safety.
     if (mime.includes('jpeg') || mime.includes('jpg') || mime === MIME.JPEG || mime === MIME.JPG) {
       return img.jpeg({ quality: CFG.JPEG_QUALITY, mozjpeg: true }).toBuffer()
     }
@@ -60,8 +61,10 @@ export class CloudinaryService {
    */
   async uploadImage(file: Express.Multer.File): Promise<string> {
     if (!file?.buffer) throw ImageBufferNotFoundException
-
+    // Preprocess & compress locally before upload to reduce bandwidth and storage
     const optimizedBuffer = await this.toAvatarBuffer(file)
+
+     // Ensure we have a stable, URL-safe public_id
     const publicId = this.toPublicId(file.originalname) || 'file'
 
     const uploadOnce = () =>
@@ -86,7 +89,7 @@ export class CloudinaryService {
 
         stream.end(optimizedBuffer)
       })
-
+    // Basic retry strategy: try once, then one more time on failure
     try {
       return await uploadOnce()
     } catch {
