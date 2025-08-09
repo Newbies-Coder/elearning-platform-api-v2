@@ -1,4 +1,3 @@
-// src/common/decorators/active-user.decorator.ts
 import { createParamDecorator, ExecutionContext } from '@nestjs/common'
 import { Request } from 'express'
 import { AccessTokenPayload } from '../@types/jwt.type'

@@ -10,6 +10,7 @@ import {
 } from 'src/shared/constants/auth.constant'
 import { DeviceType, UpdateUserProfileDTO } from './dto/auth.dto'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import { UserWithRoleAndPermissions } from 'src/shared/@types/auth.type'
 import { Prisma } from '@prisma/client'
 
 @Injectable()
@@ -109,11 +110,15 @@ export class AuthRepository {
    */
   async findUniqueUserIncludeRole(
     uniqueObject: { email: string } | { id: number },
-  ): Promise<(UserType & { role: RoleType }) | null> {
+  ): Promise<UserWithRoleAndPermissions | null> {
     return this.prismaService.user.findUnique({
       where: uniqueObject,
       include: {
-        role: true,
+        role: {
+          include: {
+            permissions: true,
+          },
+        },
       },
     })
   }
@@ -128,7 +133,9 @@ export class AuthRepository {
   async findUniqueRefreshTokenIncludeUserRole(token: string): Promise<
     | (RefreshTokenType & {
         user: UserType & {
-          role: RoleType
+          role: RoleType & {
+            permissions: { name: string }[]
+          }
         }
       })
     | null
@@ -144,7 +151,11 @@ export class AuthRepository {
       include: {
         user: {
           include: {
-            role: true,
+            role: {
+              include: {
+                permissions: true,
+              },
+            },
           },
         },
       },
@@ -256,7 +267,30 @@ export class AuthRepository {
   }
 
   /**
-   * Get user profile with role for authenticated user.
+   * Updates a specific user record.
+   *
+   * @param email
+   * @param data
+   * @returns
+   */
+  async updateUser(
+    payload: { email: string } | { id: number },
+    data: Partial<Omit<UserType, 'id'>>,
+  ): Promise<UserType> {
+    return await this.prismaService.user.update({
+      where: payload,
+      data,
+    })
+  }
+
+  async deleteVerificationCode(
+    uniqueVal: { id: number } | { email: string; code: string; type: TypeVerifycationCodeType },
+  ): Promise<VerificationCodeType> {
+    return await this.prismaService.verificationCode.delete({
+      where: uniqueVal,
+    })}
+
+   /* Get user profile with role for authenticated user.
    *
    * @param userId - The ID of the user
    * @returns ProfileResType

@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common'
@@ -17,19 +18,22 @@ import {
   RegisterBodyType,
   SendOTPBodyType,
   UpdateUserProfileType,
+  ForgotPasswordType,
+  ResetPasswordType,
+  UserWithPermissionsDto
 } from './auth.model'
 import { AuthRepository } from './auth.repo'
 import { SharedUserRepository } from 'src/shared/repositories/shared-user.repo'
 import { addMilliseconds } from 'date-fns'
 import ms from 'ms'
 import { envConfig } from 'src/shared/config'
-import { TypeVerifycationCode } from 'src/shared/constants/auth.constant'
+import { TypeVerifycationCode, TypeVerifycationCodeType } from 'src/shared/constants/auth.constant'
 import { EmailService } from 'src/shared/services/email.service'
 import { AccessTokenDto } from 'src/shared/dto/jwt.dto'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { DEFAULT_OAUTH_VALUES } from 'src/shared/constants/oauth.constant'
 import { v4 as uuidv4 } from 'uuid'
-import { validateUserStatus } from 'src/shared/utils/auth.util'
+import { EmailNotExistsException, InvalidOTPException, InvalidOTPExpiredExcepton } from './auth.error'
+import { AuthMessages } from 'src/shared/constants/message.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 
 @Injectable()
@@ -43,6 +47,80 @@ export class AuthService {
     private readonly emailService: EmailService,
     private readonly prismaService: PrismaService,
   ) {}
+
+  /**
+   * Validates an OTP code for a given email and verification type.
+   * @throws InvalidOTPException if code is not found.
+   * @throws InvalidOTPExpiredExcepton if code is expired.
+   */
+  async validateVerificationCode({
+    email,
+    code,
+    type,
+  }: {
+    email: string
+    code: string
+    type: TypeVerifycationCodeType
+  }) {
+    const verifycationCode = await this.authRepository.findVerificationCodeByEmailAndType({
+      email,
+      code,
+      type,
+    })
+
+    if (!verifycationCode) {
+      throw InvalidOTPException
+    }
+
+    if (verifycationCode.expiresAt < new Date()) {
+      throw InvalidOTPExpiredExcepton
+    }
+    return verifycationCode
+  }
+
+  /**
+   * Retrieves a user along with their role and permissions for RBAC.
+   * @param userId - The ID of the user
+   * @returns User details with role name and permissions
+   * @throws NotFoundException if the user is not found
+   * @example
+   * await getUserWithPermissions(1);
+   */
+  async getUserWithPermissions(userId: number) {
+    const user = await this.prismaService.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        createdAt: true,
+        updatedAt: true,
+        role: {
+          select: {
+            name: true,
+            permissions: {
+              select: { name: true },
+            },
+          },
+        },
+      },
+    })
+
+    if (!user) {
+      throw new NotFoundException(`User with ID ${userId} not found`)
+    }
+
+    const permissions = user.role?.permissions.map((p) => p.name) ?? []
+
+    return UserWithPermissionsDto.parse({
+      id: user.id,
+      email: user.email,
+      roleName: user.role?.name,
+      permissions,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    })
+  }
+
   /**
    * Creates a new user from OAuth provider data if they don’t already exist.
    *
@@ -82,8 +160,17 @@ export class AuthService {
             id: true,
             email: true,
             fullname: true,
-            // optional if get role from database
-            role: { select: { id: true, name: true } },
+            role: {
+              select: {
+                id: true,
+                name: true,
+                permissions: {
+                  select: {
+                    name: true,
+                  },
+                },
+              },
+            },
           },
         })
       })
@@ -141,30 +228,11 @@ export class AuthService {
   async register(createAuthDto: RegisterBodyType) {
     try {
       // Verify the OTP code
-      const verifycationCode = await this.authRepository.findVerificationCodeByEmailAndType({
+      await this.validateVerificationCode({
         email: createAuthDto.email,
-        // This is the code sent via email
         code: createAuthDto.code,
         type: TypeVerifycationCode.REGISTER,
       })
-
-      if (!verifycationCode) {
-        throw new UnprocessableEntityException([
-          {
-            message: `Verification code for email ${createAuthDto.email} not found or invalid.`,
-            path: 'code',
-          },
-        ])
-      }
-
-      if (verifycationCode.expiresAt < new Date()) {
-        throw new UnprocessableEntityException([
-          {
-            message: `Verification code for email ${createAuthDto.email} has expired.`,
-            path: 'code',
-          },
-        ])
-      }
 
       const clientRoleId = await this.rolesService.getClientRoleId()
       const { email, password, fullname, phoneNumber } = createAuthDto
@@ -188,14 +256,29 @@ export class AuthService {
     }
   }
 
+  /**
+   * Sends an OTP to email based on request type (register, forgot password, etc).
+   * @throws UnprocessableEntityException if user already exists or not found.
+   */
   async sendOTP(body: SendOTPBodyType) {
     try {
       const user = await this.shareUserRepository.findUnique({ email: body.email })
-      if (user) {
-        throw new UnprocessableEntityException({
-          message: `User with email ${body.email} already exists.`,
-          path: 'email',
-        })
+      if (body.type === TypeVerifycationCode.REGISTER) {
+        if (user) {
+          throw new UnprocessableEntityException({
+            message: `User with email ${body.email} already exists.`,
+            path: 'email',
+          })
+        }
+      }
+
+      if (body.type === TypeVerifycationCode.FORGOT_PASSWORD || body.type === TypeVerifycationCode.RESET_PASSWORD) {
+        if (!user) {
+          throw new UnprocessableEntityException({
+            message: `User with email ${body.email} not registered yet.`,
+            path: 'email',
+          })
+        }
       }
 
       const code = generateOTP()
@@ -229,7 +312,10 @@ export class AuthService {
     }
   }
 
-  async generateAccessAndRefreshToken({ userId, deviceId, roleId, roleName, email }: AccessTokenDto) {
+  /**
+   * Generates both access and refresh tokens, stores refresh token in DB.
+   */
+  async generateAccessAndRefreshToken({ userId, deviceId, roleId, roleName, email, permissions }: AccessTokenDto) {
     const [accessToken, refreshToken] = await Promise.all([
       this.tokenService.signAccessToken({
         userId,
@@ -237,6 +323,7 @@ export class AuthService {
         deviceId,
         roleId,
         roleName,
+        permissions,
       }),
       this.tokenService.signRefreshToken({
         userId,
@@ -259,6 +346,10 @@ export class AuthService {
     }
   }
 
+  /**
+   * Handles user login: validates credentials, creates device, issues tokens.
+   * @throws UnprocessableEntityException if email or password is invalid.
+   */
   async login(body: LoginBodyType & { userAgent: string; ip: string }) {
     try {
       const user = await this.authRepository.findUniqueUserIncludeRole({ email: body.email })
@@ -282,6 +373,8 @@ export class AuthService {
         ])
       }
 
+      const permissions = user.role?.permissions?.map((p) => p.name) || []
+
       const device = await this.authRepository.createDevice({
         userId: user.id,
         userAgent: body.userAgent,
@@ -294,6 +387,7 @@ export class AuthService {
         deviceId: device.id,
         roleId: user.roleId,
         roleName: user.role.name,
+        permissions,
       })
 
       return tokens
@@ -305,6 +399,78 @@ export class AuthService {
     }
   }
 
+  /**
+   * Changes password after verifying forgot-password OTP.
+   * @throws EmailNotExistsException if email not found.
+   */
+  async forgotPassword(body: ForgotPasswordType) {
+    return await this.handlePasswordReset({
+      email: body.email,
+      newPassword: body.newPassword,
+      code: body.code,
+      type: TypeVerifycationCode.FORGOT_PASSWORD,
+    })
+  }
+
+  /**
+   * Changes password after verifying forgot-password OTP.
+   * @throws EmailNotExistsException if email not found.
+   */
+  async resetPassword(body: ResetPasswordType) {
+    return await this.handlePasswordReset({
+      email: body.email,
+      newPassword: body.newPassword,
+      code: body.code,
+      type: TypeVerifycationCode.RESET_PASSWORD,
+    })
+  }
+  /**
+   * Handles the password reset process using a verification code.
+   *
+   * This method performs the following steps:
+   * 1. Verifies that a user with the given email exists.
+   * 2. Validates the provided OTP code based on its type (e.g., FORGOT_PASSWORD, RESET_PASSWORD).
+   * 3. Hashes the new password securely.
+   * 4. Updates the user's password and deletes the used verification code in parallel.
+   * @param {string} email - The email of the user requesting password reset.
+   * @param {string} newPassword - The new password to be set for the user.
+   * @param {string} code - The verification code (OTP) used to authorize the password reset.
+   * @param {TypeVerifycationCodeType} type - The type of verification (e.g., FORGOT_PASSWORD, RESET_PASSWORD).
+   * @returns {Promise<{ message: string }>} A success message indicating the password has been changed.
+   * @throws {EmailNotExistsException} If the user with the given email does not exist.
+   * @throws {Error} If OTP validation fails or password update encounters an error.
+   */
+  async handlePasswordReset({
+    email,
+    newPassword,
+    code,
+    type,
+  }: {
+    email: string
+    newPassword: string
+    code: string
+    type: TypeVerifycationCodeType
+  }) {
+    const user = await this.shareUserRepository.findUnique({ email })
+    if (!user) {
+      throw EmailNotExistsException
+    }
+
+    await this.validateVerificationCode({ email, code, type })
+
+    const hashedPassword = await this.hashingService.hashPassword(newPassword)
+
+    await Promise.all([
+      this.authRepository.updateUser({ email }, { password: hashedPassword }),
+      this.authRepository.deleteVerificationCode({ email, code, type }),
+    ])
+
+    return { message: AuthMessages.PASSWORD_CHANGED_SUCCESSFULLY }
+  }
+  /**
+   * Verifies refresh token, deletes old one, generates new tokens.
+   * @throws UnauthorizedException if token is invalid or revoked.
+   */
   async refreshToken({ refreshToken, userAgent, ip }: RefreshTokenBodyType & { userAgent: string; ip: string }) {
     try {
       // 1. Verify if the refresh token is valid
@@ -321,9 +487,12 @@ export class AuthService {
         deviceId,
         user: {
           roleId,
-          role: { name: roleName },
+          role: { name: roleName, permissions: rolePermissions },
         },
       } = refreshTokenInDb
+
+      const permissions = rolePermissions.map((p) => p.name)
+
       const $updateDevice = this.authRepository.udpateDevice(deviceId, {
         userAgent,
         ip,
@@ -340,6 +509,7 @@ export class AuthService {
         deviceId,
         roleId,
         roleName,
+        permissions,
       })
 
       const [, , tokens] = await Promise.all([$updateDevice, $deleteRefreshToken, newTokens])
@@ -352,6 +522,9 @@ export class AuthService {
     }
   }
 
+  /**
+   * Logs the user out by deleting refresh token and marking device inactive.
+   */
   async logout({ refreshToken }: RefreshTokenBodyType): Promise<{ message: string }> {
     try {
       // 1. Verify if the refresh token is valid

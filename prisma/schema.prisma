@@ -225,6 +225,7 @@ model VerificationCode {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
+  @@unique([email, code, type])
   @@index([email, code, type])
   @@index([expiresAt])
 }
@@ -1518,6 +1519,7 @@ model FileUpload {
 enum VerificationCodeType {
   REGISTER
   FORGOT_PASSWORD
+  RESET_PASSWORD
 }
 
 enum UserStatus {
