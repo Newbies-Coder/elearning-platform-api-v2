@@ -39,6 +39,7 @@ export class CloudinaryService {
     const img = sharp(file.buffer).rotate().resize(CFG.SIZE, CFG.SIZE, { fit: CFG.FIT, position: CFG.POSITION })
 
     const mime = file.mimetype.toLowerCase()
+    // Choose output encoder based on MIME; fall back to JPEG for safety.
     if (mime.includes('jpeg') || mime.includes('jpg') || mime === MIME.JPEG || mime === MIME.JPG) {
       return img.jpeg({ quality: CFG.JPEG_QUALITY, mozjpeg: true }).toBuffer()
     }
