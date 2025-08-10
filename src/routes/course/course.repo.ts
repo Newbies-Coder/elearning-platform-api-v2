@@ -166,7 +166,13 @@ export class CourseRepository {
     })
   }
   /**
-   * Find an ACTIVE (not soft-deleted) course by id & owner.
+   * Finds an active (not soft-deleted) course by ID and owner.
+   * @param courseId - The ID of the course
+   * @param userId - The ID of the user who owns the course
+   * @returns The course basic info
+   * @throws NotFoundException if the course is not found or not active
+   * @example
+   * await findCourseByIdAndOwnerActive(1, 100);
    */
   async findCourseByIdAndOwnerActive(courseId: number, userId: number): Promise<CourseBasicInfo | null> {
     return this.prismaService.course.findFirst({
@@ -176,8 +182,14 @@ export class CourseRepository {
   }
 
   /**
-   * Soft delete a course (mark isDelete=true, set deletedAt, set status to Pending).
-   * Requires ownership and that the course is currently ACTIVE.
+   * Soft-deletes a course by marking it as deleted and setting deletedAt.
+   * @param courseId - The ID of the course
+   * @param userId - The ID of the user who owns the course
+   * @returns The updated course basic info
+   * @throws NotFoundException if the course is not found or already deleted
+   * @throws UnauthorizedException if the user is not allowed to mutate the course
+   * @example
+   * await softDeleteCourse(1, 100);
    */
   async softDeleteCourse(courseId: number, userId: number): Promise<CourseBasicInfo> {
     // Ensure user is active & allowed to mutate course
@@ -201,8 +213,12 @@ export class CourseRepository {
   }
 
   /**
-   * Restore a previously soft-deleted course (isDelete=false, deletedAt=null).
-   * Requires ownership and that the course is currently SOFT-DELETED.
+   * Restores a soft-deleted course by clearing isDelete and deletedAt.
+   * @param courseId - The ID of the course
+   * @param userId - The ID of the user who owns the course
+   * @returns The restored course basic info
+   * @throws NotFoundException if the course is not found or not soft-deleted
+   * @throws UnauthorizedException if the user is not allowed to mutate the course
    */
   async restoreCourse(courseId: number, userId: number): Promise<CourseBasicInfo> {
     // Ensure user is active & allowed to mutate course

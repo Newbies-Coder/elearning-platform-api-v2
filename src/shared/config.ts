@@ -84,6 +84,29 @@ const EnvSchema = z.object({
   CLOUDINARY_API_KEY: z.string().min(1, { message: 'CLOUDINARY_API_KEY is required' }),
   CLOUDINARY_API_SECRET: z.string().min(1, { message: 'CLOUDINARY_API_SECRET is required' }),
   CLOUDINARY_DEFAULT_FOLDER: z.string().default('avatars'),
+  CLOUDINARY_RETRY_ATTEMPTS: z
+    .string()
+    .default('3')
+    .transform(Number)
+    .refine((v) => Number.isInteger(v) && v >= 0, {
+      message: 'CLOUDINARY_RETRY_ATTEMPTS must be a non-negative integer',
+    }),
+
+  CLOUDINARY_MIN_TIMEOUT_MS: z
+    .string()
+    .default('1000')
+    .transform(Number)
+    .refine((v) => Number.isInteger(v) && v >= 0, {
+      message: 'CLOUDINARY_MIN_TIMEOUT_MS must be a non-negative integer',
+    }),
+
+  CLOUDINARY_MAX_TIMEOUT_MS: z
+    .string()
+    .default('5000')
+    .transform(Number)
+    .refine((v) => Number.isInteger(v) && v >= 0, {
+      message: 'CLOUDINARY_MAX_TIMEOUT_MS must be a non-negative integer',
+    }),
 })
 
 // Parse and validate process.env
@@ -139,4 +162,7 @@ export const envConfig = {
     apiSecret: parsedEnv.data.CLOUDINARY_API_SECRET,
     defaultFolder: parsedEnv.data.CLOUDINARY_DEFAULT_FOLDER,
   },
+  retryAttempts: parsedEnv.data.CLOUDINARY_RETRY_ATTEMPTS,
+  minTimeoutMs: parsedEnv.data.CLOUDINARY_MIN_TIMEOUT_MS,
+  maxTimeoutMs: parsedEnv.data.CLOUDINARY_MAX_TIMEOUT_MS,
 }

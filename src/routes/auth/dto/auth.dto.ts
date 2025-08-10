@@ -1,4 +1,12 @@
-import { AuthStateSchema, LogoutBodySchema, OAuthCallbackQuerySchema, ProfileResSchema, UpdateAvatarResSchema, UpdateUserProfileSchema } from './../auth.model'
+import {
+  AuthStateSchema,
+  LogoutBodySchema,
+  OAuthCallbackQuerySchema,
+  ProfileResSchema,
+  UpdateAvatarResSchema,
+  UpdateUserProfileSchema,
+} from './../auth.model'
+
 import { createZodDto } from 'nestjs-zod'
 import {
   DeviceSchema,

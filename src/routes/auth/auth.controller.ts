@@ -42,7 +42,6 @@ import { ProfileResType, UpdateAvatarResType } from './auth.model'
 import { CloudinaryService } from 'src/shared/services/cloudinary.service'
 import { UseInterceptors, UploadedFile } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import { multerOptions } from 'src/shared/utils/multer.util'
 import { NoFileProvidedException } from 'src/shared/constants/file-error.constant'
 
 @Controller('auth')
@@ -217,7 +216,7 @@ export class AuthController {
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post('avatar')
-  @UseInterceptors(FileInterceptor('image', multerOptions))
+  @UseInterceptors(FileInterceptor('file'))
   @HttpCode(HttpStatus.OK)
   async uploadAvatar(
     @ActiveUser('userId') userId: number,

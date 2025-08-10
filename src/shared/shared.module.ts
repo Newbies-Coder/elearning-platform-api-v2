@@ -10,8 +10,18 @@ import { AuthenticationGuard } from './guards/authentication.guard'
 import { SharedUserRepository } from './repositories/shared-user.repo'
 import { EmailService } from './services/email.service'
 import { ValidationService } from './services/validation.service'
+import { MulterModule } from '@nestjs/platform-express'
+import { ConfigModule, ConfigService } from '@nestjs/config'
+import { createMulterOptions } from './utils/multer.util'
 
-const sharedServices = [PrismaService, HashingService, TokenService, SharedUserRepository, EmailService,ValidationService]
+const sharedServices = [
+  PrismaService,
+  HashingService,
+  TokenService,
+  SharedUserRepository,
+  EmailService,
+  ValidationService,
+]
 
 @Global()
 @Module({
@@ -24,7 +34,15 @@ const sharedServices = [PrismaService, HashingService, TokenService, SharedUserR
       useClass: AuthenticationGuard,
     },
   ],
-  exports: sharedServices,
-  imports: [JwtModule],
+  exports: [...sharedServices, MulterModule],
+  imports: [
+    JwtModule,
+    ConfigModule,
+    MulterModule.registerAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createMulterOptions(config),
+    }),
+  ],
 })
 export class SharedModule {}
