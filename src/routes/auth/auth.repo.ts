@@ -12,6 +12,7 @@ import { DeviceType, UpdateUserProfileDTO } from './dto/auth.dto'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { UserWithRoleAndPermissions } from 'src/shared/@types/auth.type'
 import { Prisma } from '@prisma/client'
+import { UserNotFoundException } from 'src/shared/constants/file-error.constant'
 
 @Injectable()
 export class AuthRepository {
@@ -363,5 +364,23 @@ export class AuthRepository {
     if (invalidStatuses[user.status]) {
       throw new UnauthorizedException(invalidStatuses[user.status])
     }
+  }
+  async findUserById(userId: number) {
+    return this.prismaService.user.findUnique({ where: { id: userId } })
+  }
+
+  updateAvatarUser(userId: number, data: { avatar: string }) {
+    return this.prismaService.user
+      .update({
+        where: { id: userId },
+        data,
+        select: { id: true, avatar: true },
+      })
+      .catch((error) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError ) {
+          throw UserNotFoundException
+        }
+        throw error
+      })
   }
 }

@@ -1,6 +1,13 @@
-import { CourseStatus } from '@prisma/client'
+import { BadRequestException } from '@nestjs/common'
+import { CourseStatus, Prisma } from '@prisma/client'
 import { CreateCourseType, UpdateCourseType } from 'src/routes/course/course.model'
-
+import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import {
+  CourseAlreadyDeletedException,
+  CourseCannotDeleteApprovedException,
+  CourseNotDeletedException,
+  CourseNotFoundOrForbiddenException,
+} from '../constants/course-error.constant'
 /**
  * Builds the Prisma-compatible data for creating a course.
  *
@@ -76,4 +83,41 @@ export function buildUpdateCourseData(
   }
 
   return data
+}
+type DiagnoseIntent = 'softDelete' | 'restore'
+
+/** Minimal fields needed for diagnosing both intents */
+async function getCourseForDiagnose(tx: Prisma.TransactionClient, courseId: number, userId: number) {
+  return tx.course.findFirst({
+    where: { id: courseId, createdById: userId },
+    select: { id: true, isDelete: true, status: true },
+  })
+}
+
+/**
+ * Diagnose why an atomic course operation failed and throw a specific custom exception.
+ * Use after updateMany(...).count === 0
+ */
+export async function diagnoseCourseFailure(
+  tx: Prisma.TransactionClient,
+  courseId: number,
+  userId: number,
+  intent: DiagnoseIntent,
+): Promise<never> {
+  const found = await getCourseForDiagnose(tx, courseId, userId)
+
+  if (!found) throw CourseNotFoundOrForbiddenException
+
+  if (intent === 'softDelete') {
+    if (found.isDelete) throw CourseAlreadyDeletedException
+    if (found.status === CourseStatus.Approved) throw CourseCannotDeleteApprovedException
+    // any non-Pending that isn’t Approved falls back to generic “not deletable”
+    throw CourseNotDeletedException
+  }
+
+  // intent === 'restore'
+  if (!found.isDelete) throw CourseNotDeletedException
+
+  // fallback (shouldn’t happen)
+  throw CourseNotFoundOrForbiddenException
 }

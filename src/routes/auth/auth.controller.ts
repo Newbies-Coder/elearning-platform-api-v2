@@ -1,4 +1,18 @@
-import { Controller, Post, Body, Req, Ip, HttpCode, HttpStatus, Get, Query, Res, Inject, Patch } from '@nestjs/common'
+import {
+  Controller,
+  Post,
+  Body,
+  Req,
+  Ip,
+  HttpCode,
+  HttpStatus,
+  Get,
+  Query,
+  Res,
+  Inject,
+  Patch,
+  BadRequestException,
+} from '@nestjs/common'
 import { AuthService } from './auth.service'
 import {
   ForgotPasswordResDTO,
@@ -28,7 +42,11 @@ import { currentUser } from 'src/shared/decorator/currentUser.decorator'
 import { User } from '@prisma/client'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
-import { ProfileResType } from './auth.model'
+import { ProfileResType, UpdateAvatarResType } from './auth.model'
+import { CloudinaryService } from 'src/shared/services/cloudinary.service'
+import { UseInterceptors, UploadedFile } from '@nestjs/common'
+import { FileInterceptor } from '@nestjs/platform-express'
+import { NoFileProvidedException } from 'src/shared/constants/file-error.constant'
 
 @Controller('auth')
 export class AuthController {
@@ -38,6 +56,7 @@ export class AuthController {
     private readonly authService: AuthService,
     @Inject(GoogleService) private readonly googleService: GoogleService,
     @Inject(FacebookService) private readonly facebookService: FacebookService,
+    private readonly cloudinaryService: CloudinaryService,
   ) {
     this.googleRedirectBase = new URL(envConfig.googleClientRedirectUri)
     this.facebookRedirectBase = new URL(envConfig.facebookClientRedirectUri)
@@ -260,5 +279,28 @@ export class AuthController {
     @Body() body: UpdateUserProfileDTO,
   ): Promise<ProfileResType> {
     return await this.authService.updateUserProfile(userId, body)
+  }
+
+  /**
+   * Uploads a new avatar image and updates the user's profile.
+   *
+   * @param userId - The ID of the authenticated user.
+   * @param file - The uploaded avatar image.
+   * @returns Success message + new avatar URL.
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Post('avatar')
+  @UseInterceptors(FileInterceptor('file'))
+  @HttpCode(HttpStatus.OK)
+  async uploadAvatar(
+    @ActiveUser('userId') userId: number,
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<UpdateAvatarResType> {
+    if (!file) {
+      throw NoFileProvidedException
+    }
+
+    const avatarUrl = await this.cloudinaryService.uploadImage(file)
+    return this.authService.updateUserAvatar(userId, avatarUrl)
   }
 }
