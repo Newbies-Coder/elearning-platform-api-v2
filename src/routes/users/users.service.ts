@@ -1,7 +1,15 @@
 import { UserRepository } from './users.repo'
 import { HttpException, Injectable } from '@nestjs/common'
-import { GetUsersResType } from './users.model'
-import { InternalRetrieveUserErrorException } from './users.error'
+import { GetUsersResType, LockUserBodyType, UserLockResType } from './users.model'
+import {
+  InternalLockUserErrorException,
+  InternalRetrieveUserErrorException,
+  InternalUnlockUserErrorException,
+  InvalidUntilDatetimeException,
+  LockPayloadRequiredException,
+  LockUntilMustBeFutureException,
+  UserNotFoundException,
+} from './users.error'
 
 @Injectable()
 export class UsersService {
@@ -28,6 +36,54 @@ export class UsersService {
         throw error
       }
       throw InternalRetrieveUserErrorException
+    }
+  }
+
+  async lockUser({
+    id,
+    body,
+    updatedById,
+  }: {
+    id: number
+    body: LockUserBodyType
+    updatedById: number
+  }): Promise<UserLockResType> {
+    try {
+      const user = await this.userRepository.findActiveById(id)
+      if (!user) throw UserNotFoundException
+
+      // must have durationMinutes or until
+      if (!body.durationMinutes && !body.until) throw LockPayloadRequiredException
+
+      let until: Date
+      if (typeof body.durationMinutes === 'number') {
+        until = new Date(Date.now() + body.durationMinutes * 60_000)
+      } else {
+        until = body.until! 
+      }
+
+      if (!until || until.getTime() <= Date.now()) {
+        throw LockUntilMustBeFutureException
+      }
+
+      const updated = await this.userRepository.lockUser({ id, until, updatedById })
+      return updated
+    } catch (error) {
+      if (error instanceof HttpException) throw error
+      throw InternalLockUserErrorException
+    }
+  }
+
+  async unlockUser({ id, updatedById }: { id: number; updatedById: number }): Promise<UserLockResType> {
+    try {
+      const user = await this.userRepository.findActiveById(id)
+      if (!user) throw UserNotFoundException
+
+      const updated = await this.userRepository.unlockUser({ id, updatedById })
+      return updated
+    } catch (error) {
+      if (error instanceof HttpException) throw error
+      throw InternalUnlockUserErrorException
     }
   }
 }

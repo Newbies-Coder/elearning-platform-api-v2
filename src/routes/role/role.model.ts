@@ -33,7 +33,7 @@ export const AssignPermissionsToRoleSchema = z.object({
 
 // === Role ID Parameter Schema ===
 export const RoleIdParamSchema = z.object({
-  roleId: z
+  roleId: z.coerce
     .string({ message: 'Role ID is required' })
     .transform((val) => parseInt(val, 10))
     .refine((val) => !isNaN(val) && val > 0, { message: 'Role ID must be a positive integer' }),
@@ -53,7 +53,7 @@ export const RoleWithPermissionsSchema = RoleSchema.extend({
 
 export const UserWithRolesResSchema = z.object({
   id: z.number().int().positive(),
-  email: z.string().email().optional().nullable(),      
+  email: z.string().email().optional().nullable(),
   role: RoleResponseSchema.pick({ id: true, name: true, description: true }).nullable(),
 })
 
