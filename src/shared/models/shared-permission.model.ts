@@ -30,3 +30,11 @@ export const PermissionSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 })
+
+// === Permission ID Parameter Schema ===
+export const PermissionIdParamSchema = z.object({
+  permissionId: z
+    .string({ message: 'Permission ID is required' })
+    .transform((val) => parseInt(val, 10))
+    .refine((val) => !isNaN(val) && val > 0, { message: 'Permission ID must be a positive integer' }),
+})

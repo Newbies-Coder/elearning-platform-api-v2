@@ -29,7 +29,6 @@ export class RoleService {
 
       return this.mapToResponseType(CreateRole)
     } catch (error) {
-      console.error('CreateRole error:', error);
       if (isUniqueConstraintPrismaError(error)) {
         throw RoleAlreadyExistsException
       }

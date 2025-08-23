@@ -12,7 +12,7 @@ export const ActiveUser = createParamDecorator(
   (field: keyof AccessTokenPayload | undefined, context: ExecutionContext) => {
     const request = context.switchToHttp().getRequest<Request>()
     const user: AccessTokenPayload | undefined = request[REQUEST_USER_KEY]
-
+    
     if (!user) {
       return undefined
     }

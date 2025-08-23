@@ -4,7 +4,6 @@ import { ZodSerializerDto } from 'nestjs-zod'
 import { CourseService } from './course.service'
 import { CreateCourseDTO, CreateCourseResDTO, UpdateCourseDTO, UpdateCourseResDTO } from './dto/course.dto'
 import { CreateCourseResType, UpdateCourseResType } from './course.model'
-import { SellerOnly } from 'src/shared/decorator/role.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
@@ -28,7 +27,6 @@ export class CourseController {
 
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post()
-  @SellerOnly()
   @HttpCode(HttpStatus.CREATED)
   @ZodSerializerDto(CreateCourseResDTO)
   createCourse(@ActiveUser('userId') userId: number, @Body() body: CreateCourseDTO): Promise<CreateCourseResType> {
@@ -49,7 +47,6 @@ export class CourseController {
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':id')
-  @SellerOnly()
   @ZodSerializerDto(UpdateCourseResDTO)
   @HttpCode(HttpStatus.OK)
   updateCourse(

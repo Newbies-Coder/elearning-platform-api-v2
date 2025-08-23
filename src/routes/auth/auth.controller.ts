@@ -24,8 +24,6 @@ import { FacebookService } from './facebook.service'
 import { AuthError } from 'src/shared/constants/auth-error.enum'
 import { handleOAuthCallback } from 'src/shared/helper/oauth.helper'
 import { envConfig } from 'src/shared/config'
-import { currentUser } from 'src/shared/decorator/currentUser.decorator'
-import { User } from '@prisma/client'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { ProfileResType } from './auth.model'
@@ -141,19 +139,6 @@ export class AuthController {
   @ZodSerializerDto(MessageResDTO)
   async resetPassword(@Body() body: ResetPasswordResDTO) {
     return await this.authService.resetPassword(body)
-  }
-
-  /**
-   * Retrieves the currently authenticated user.
-   * Only accessible by Admin users.
-   * @param currentUser - The authenticated user object.
-   * @returns The current user's details.
-   */
-  @Get('current-user')
-  @HttpCode(HttpStatus.OK)
-  async findOne(@currentUser() currentUser: User) {
-    console.log(currentUser)
-    return currentUser
   }
 
   /**

@@ -39,6 +39,11 @@ export const RoleIdParamSchema = z.object({
     .refine((val) => !isNaN(val) && val > 0, { message: 'Role ID must be a positive integer' }),
 })
 
+export const UserIdParamSchema = z.object({
+  userId: z.string().transform((v) => parseInt(v, 10))
+    .refine((n) => Number.isFinite(n) && n > 0, { message: 'User ID must be a positive integer' }),
+})
+
 // === Role With Permissions Schema ===
 export const RoleWithPermissionsSchema = RoleSchema.extend({
   permissions: z.array(PermissionSchema),
