@@ -1,4 +1,4 @@
-import { InternalServerErrorException, UnprocessableEntityException } from '@nestjs/common'
+import { InternalServerErrorException, NotFoundException, UnprocessableEntityException } from '@nestjs/common'
 
 export const RoleAlreadyExistsException = new UnprocessableEntityException({
   message: 'Error.RoleAlreadyExists',
@@ -11,7 +11,7 @@ export const InternalCreateRoleErrorException = new InternalServerErrorException
   path: 'role',
 })
 
-export const RoleNotFoundException = new UnprocessableEntityException({
+export const RoleNotFoundException = new NotFoundException({
   message: 'Error.RoleNotFound',
   path: 'role',
 })

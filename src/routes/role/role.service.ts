@@ -13,6 +13,7 @@ import { RoleRepository } from './role.repo'
 import { Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { RoleMessages } from 'src/shared/constants/message.constant'
+import { PAGINATION } from 'src/shared/constants/pagination.constant'
 
 @Injectable()
 export class RoleService {
@@ -112,10 +113,12 @@ export class RoleService {
    * Delegates to the repository to fetch all non-deleted roles.
    * @returns A Promise resolving to an array of role response objects.
    */
-  async listRoles(): Promise<RoleResponseType[]> {
-    return this.roleRepository.listRoles()
+  async listRoles(
+    skip: number = PAGINATION.DEFAULT_SKIP,
+    take: number = PAGINATION.DEFAULT_TAKE,
+  ): Promise<RoleResponseType[]> {
+    return this.roleRepository.listRoles(skip, take)
   }
-
   /**
    * Retrieves the details of a specific role by its ID.
    * @param roleId - The ID of the role to retrieve.

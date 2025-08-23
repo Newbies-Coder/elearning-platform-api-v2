@@ -4,6 +4,7 @@ import { PrismaService } from 'src/shared/services/prisma.service'
 import { CreateRoleBodyType, RoleWithPermissionsType, RoleWithRelationsType } from './role.model'
 import { Prisma } from '@prisma/client'
 import { RoleNotFoundException } from './role.error'
+import { PAGINATION } from 'src/shared/constants/pagination.constant'
 export const ROLE_DEFAULT_SELECT = {
   id: true,
   name: true,
@@ -17,6 +18,26 @@ export const ROLE_DEFAULT_SELECT = {
 @Injectable()
 export class RoleRepository {
   constructor(private readonly prismaService: PrismaService) {}
+  private async checkExists(
+    id: number,
+    mustBeDeleted = false,
+    client: PrismaService | Prisma.TransactionClient = this.prismaService,
+  ): Promise<void> {
+    const role = await client.role.findUnique({
+      where: { id },
+      select: { id: true, deletedAt: true },
+    })
+    if (!role) {
+      throw RoleNotFoundException
+    }
+    if (mustBeDeleted && role.deletedAt === null) {
+      throw RoleNotFoundException
+    }
+    if (!mustBeDeleted && role.deletedAt !== null) {
+      throw RoleNotFoundException
+    }
+  }
+
   /**
    * Finds a role by its name.
    * @param name - The role name to search for.
@@ -106,14 +127,20 @@ export class RoleRepository {
 
   /**
    * Retrieves the list of roles.
-   * Excludes roles that have been soft-deleted.
-   * @returns A Promise resolving to an array of roles with default fields selected.
+   * Excludes soft-deleted roles. Supports pagination for large datasets.
+   * @param skip - Number of roles to skip (default: 0).
+   * @param take - Number of roles to return (default: 10).
+   * @returns Array of roles.
+   * @example
+   * await listRoles(0, 10); // Returns first 10 roles
    */
-  async listRoles() {
+  async listRoles(skip: number = PAGINATION.DEFAULT_SKIP, take: number = PAGINATION.DEFAULT_TAKE) {
     return this.prismaService.role.findMany({
       where: { deletedAt: null },
       select: ROLE_DEFAULT_SELECT,
       orderBy: { createdAt: 'desc' },
+      skip,
+      take,
     })
   }
 
@@ -125,12 +152,11 @@ export class RoleRepository {
    * @throws RoleNotFoundException if the role is not found or is soft-deleted.
    */
   async findRoleById(id: number) {
-    const item = await this.prismaService.role.findFirst({
-      where: { id, deletedAt: null },
+    await this.checkExists(id, false)
+    return this.prismaService.role.findUnique({
+      where: { id },
       select: ROLE_DEFAULT_SELECT,
     })
-    if (!item) throw RoleNotFoundException
-    return item
   }
 
   /**
@@ -143,12 +169,7 @@ export class RoleRepository {
    */
   async updateRole(id: number, data: Prisma.RoleUpdateInput | Partial<CreateRoleBodyType>) {
     return this.prismaService.$transaction(async (tx) => {
-      const exists = await tx.role.findFirst({
-        where: { id, deletedAt: null },
-        select: { id: true },
-      })
-      if (!exists) throw RoleNotFoundException
-
+      await this.checkExists(id, false, tx)
       return tx.role.update({
         where: { id },
         data,
@@ -166,12 +187,7 @@ export class RoleRepository {
    */
   async softDeleteRole(id: number) {
     return this.prismaService.$transaction(async (tx) => {
-      const exists = await tx.role.findFirst({
-        where: { id, deletedAt: null },
-        select: { id: true },
-      })
-      if (!exists) throw RoleNotFoundException
-
+      await this.checkExists(id, false, tx)
       return tx.role.update({
         where: { id },
         data: { deletedAt: new Date() },
@@ -189,12 +205,7 @@ export class RoleRepository {
    */
   async restoreRole(id: number) {
     return this.prismaService.$transaction(async (tx) => {
-      const exists = await tx.role.findUnique({
-        where: { id },
-        select: { id: true, deletedAt: true, name: true },
-      })
-      if (!exists || exists.deletedAt === null) throw RoleNotFoundException
-
+      await this.checkExists(id, true, tx)
       return tx.role.update({
         where: { id },
         data: { deletedAt: null },

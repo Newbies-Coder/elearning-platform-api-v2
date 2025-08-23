@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Patch, Delete } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Patch, Delete, Query } from '@nestjs/common'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import {
@@ -13,6 +13,7 @@ import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { MessageResDTO } from '../auth/dto/auth.dto'
 import { RequireAdminRole, RequireSellerRole } from 'src/shared/decorator/role.decorator'
+import { parseSkipTake } from 'src/shared/utils/pagination.util'
 
 @Controller('role')
 export class RoleController {
@@ -57,8 +58,9 @@ export class RoleController {
   @RequireAdminRole()
   @Get()
   @HttpCode(HttpStatus.OK)
-  async listRoles(@ActiveUser('userId') userId: number) {
-    return await this.roleService.listRoles()
+  async listRoles(@ActiveUser('userId') userId: number, @Query('skip') skip?: string, @Query('take') take?: string,) {
+    const { skip: parsedSkip, take: parsedTake } = parseSkipTake(skip, take)
+    return this.roleService.listRoles(parsedSkip, parsedTake)
   }
 
   /**
