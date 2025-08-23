@@ -13,6 +13,17 @@ const HTTPMethodSchema = z.enum([
   HTTPMethod.HEAD,
 ])
 
+const RoleOfInfoUserSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+})
+
+export const InfoUserSchema = z.object ({
+   id: z.number().int().positive(),
+   fullname: z.string(),
+   role: RoleOfInfoUserSchema.nullable().optional()
+})
+
 // === Permission Response Schema ===
 export const PermissionResponseSchema = PermissionSchema.omit({
   deletedAt: true,
@@ -30,9 +41,8 @@ export const CreatePermissionBodySchema = PermissionSchema.pick({
 export const PermissionWithRelationsSchema = PermissionSchema.extend({
   roles: z.array(z.any()).optional(),
   users: z.array(z.any()).optional(),
-  createdBy: z.any().nullable().optional(),
-  updatedBy: z.any().nullable().optional(),
-  deletedBy: z.any().nullable().optional(),
+  createdBy: InfoUserSchema.nullable().optional(),
+  updatedBy: InfoUserSchema.nullable().optional().nullable().optional(),
 })
 
 // === Role Assignment Schema ===
@@ -103,8 +113,13 @@ export const getPermissionResSchema = z.object({
 })
 
 export const UpdatePermissionBodySchema = CreatePermissionBodySchema
-export const CreatePermissionResSchema = PermissionResponseSchema
-export const UpdatePermissionResSchema = PermissionResponseSchema
+export const CreatePermissionResSchema = PermissionResponseSchema.extend({
+  createdBy: InfoUserSchema.nullable().optional()
+})
+export const UpdatePermissionResSchema = PermissionResponseSchema.extend({
+  createdBy: InfoUserSchema.nullable().optional(),
+  updatedBy: InfoUserSchema.nullable().optional()
+})
 export const AssignRoleToPermissionResSchema = PermissionWithRelationsSchema
 export const GetPermissionDetailSchema = PermissionResponseSchema
 

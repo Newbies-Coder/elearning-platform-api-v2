@@ -34,6 +34,16 @@ export class PermissionRepository {
         ...data,
         createdById,
       },
+      include: {
+        createdBy: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            fullname: true,
+            role: { select: { id: true, name: true } },
+          },
+        },
+      },
     })
   }
   /**
@@ -112,6 +122,24 @@ export class PermissionRepository {
       data: {
         ...data,
         updatedById,
+      },
+      include: {
+        createdBy: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            fullname: true,
+            role: { select: { id: true, name: true } },
+          },
+        },
+        updatedBy: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            fullname: true,
+            role: { select: { id: true, name: true } },
+          },
+        },
       },
     })
   }
