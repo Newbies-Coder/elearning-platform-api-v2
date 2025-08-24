@@ -34,3 +34,13 @@ export const InternalUnlockUserErrorException = new InternalServerErrorException
   message: 'Error.InternalUnlockUser',
   path: 'user.unlock',
 })
+
+export const LockDurationRequiredForViolationException = new UnprocessableEntityException({
+  message: 'Error.LockDurationRequiredForViolation',
+  path: 'user.violation',
+})
+
+export const InternalCreateViolationErrorException = new InternalServerErrorException({
+  message: 'Error.InternalCreateViolation',
+  path: 'user.violation',
+})

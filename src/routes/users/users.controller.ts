@@ -1,7 +1,14 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Put } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common'
 import { UsersService } from './users.service'
 import { ZodSerializerDto } from 'nestjs-zod'
-import { GetAllUsersResponseDTO, LockUserBodyDTO, UserIdParamDTO, UserLockResDTO } from './dto/users.dto'
+import {
+  CreateUserViolationBodyDTO,
+  CreateUserViolationResDTO,
+  GetAllUsersResponseDTO,
+  LockUserBodyDTO,
+  UserIdParamDTO,
+  UserLockResDTO,
+} from './dto/users.dto'
 import { RequireAdminRole } from 'src/shared/decorator/role.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
@@ -56,5 +63,26 @@ export class UsersController {
   @ZodSerializerDto(UserLockResDTO)
   async unlockUser(@Param() params: UserIdParamDTO, @ActiveUser('userId') userId: number) {
     return this.usersService.unlockUser({ id: params.userId, updatedById: userId })
+  }
+
+  /**
+   * Creates a violation record for a user and optionally locks the user if the action is LOCK.
+   * Requires Bearer authentication. The authenticated admin's `userId` will be saved as `createdById`/`updatedById`.
+   *
+   * @param params  - Path params containing the target `userId`.
+   * @param body    - Violation details (reason, violationType, actionTaken, lockDurationDays?).
+   * @param adminId - Acting admin ID from access token.
+   * @returns The created violation plus the user's current `lockExpirationDate`.
+   */
+  @Auth([AuthTypes.BEARER])
+  @Post(':userId/violations')
+  @HttpCode(HttpStatus.CREATED)
+  @ZodSerializerDto(CreateUserViolationResDTO)
+  async markViolationForUser(
+    @Param() params: UserIdParamDTO,
+    @Body() body: CreateUserViolationBodyDTO,
+    @ActiveUser('userId') adminId: number,
+  ) {
+    return await this.usersService.markViolationForUser({ id: params.userId, body, adminId })
   }
 }
