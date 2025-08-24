@@ -1,12 +1,44 @@
 import { isUniqueConstraintPrismaError } from 'src/shared/helper'
-import { InternalAssignPermissionsToRoleErrorException, InternalCreateRoleErrorException, RoleAlreadyExistsException, RoleNotFoundException } from './role.error'
+import {
+  InternalAssignPermissionsToRoleErrorException,
+  InternalCreateRoleErrorException,
+  InternalDeleteRoleErrorException,
+  InternalRestoreRoleErrorException,
+  InternalUpdateRoleErrorException,
+  RoleAlreadyExistsException,
+  RoleNotFoundException,
+} from './role.error'
 import { AssignPermissionToRoleType, CreateRoleBodyType, RoleResponseType, RoleWithRelationsType } from './role.model'
 import { RoleRepository } from './role.repo'
 import { Injectable } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
+import { RoleMessages } from 'src/shared/constants/message.constant'
+import { PAGINATION } from 'src/shared/constants/pagination.constant'
 
 @Injectable()
 export class RoleService {
   constructor(private readonly roleRepository: RoleRepository) {}
+  private handlePrismaError(error: unknown, context: string): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2002') {
+        throw RoleAlreadyExistsException
+      }
+    }
+
+    switch (context) {
+      case 'createRole':
+        throw InternalCreateRoleErrorException
+      case 'updateRole':
+        throw InternalUpdateRoleErrorException
+      case 'softDeleteRole':
+        throw InternalDeleteRoleErrorException
+      case 'restoreRole':
+        throw InternalRestoreRoleErrorException
+      default:
+        throw error
+    }
+  }
+
   /**
    * Creates a new role in the system.
    * @param params - The parameters required to create a new role.
@@ -25,11 +57,11 @@ export class RoleService {
       const existingRole = await this.roleRepository.findByName(data.name, undefined, true)
       if (existingRole) throw RoleAlreadyExistsException
 
-      const CreateRole = await this.roleRepository.createRole({data, createdById})
+      const CreateRole = await this.roleRepository.createRole({ data, createdById })
 
       return this.mapToResponseType(CreateRole)
     } catch (error) {
-      console.error('CreateRole error:', error);
+      console.error('CreateRole error:', error)
       if (isUniqueConstraintPrismaError(error)) {
         throw RoleAlreadyExistsException
       }
@@ -45,7 +77,7 @@ export class RoleService {
    * Removes sensitive or internal fields such as `deletedAt` and `deletedById`.
    * @param role - The raw role entity from the database.
    * @returns The role object formatted for API response.
-   */ 
+   */
   private mapToResponseType(role: any): RoleResponseType {
     const { deletedAt = null, deletedById, ...responseData } = role
     return responseData as RoleResponseType
@@ -58,17 +90,14 @@ export class RoleService {
    * @param body.permissionIds - An array of numeric permission IDs to assign to the role.
    * @returns A Promise resolving to the updated role with its assigned permissions.
    */
-  async assignPermissionToRole(roleId: number, body: AssignPermissionToRoleType) : Promise<RoleWithRelationsType> {
+  async assignPermissionToRole(roleId: number, body: AssignPermissionToRoleType): Promise<RoleWithRelationsType> {
     try {
       const existingRole = await this.roleRepository.findOne(roleId)
       if (!existingRole) {
         throw RoleNotFoundException
       }
 
-      const roleWithPermissions = await this.roleRepository.assignPermissionsToRole(
-        roleId,
-        body.permissionIds,
-      )
+      const roleWithPermissions = await this.roleRepository.assignPermissionsToRole(roleId, body.permissionIds)
 
       return roleWithPermissions
     } catch (error) {
@@ -76,6 +105,81 @@ export class RoleService {
         throw error
       }
       throw InternalAssignPermissionsToRoleErrorException
+    }
+  }
+
+  /**
+   * Retrieves a list of all roles.
+   * Delegates to the repository to fetch all non-deleted roles.
+   * @returns A Promise resolving to an array of role response objects.
+   */
+  async listRoles(
+    skip: number = PAGINATION.DEFAULT_SKIP,
+    take: number = PAGINATION.DEFAULT_TAKE,
+  ): Promise<RoleResponseType[]> {
+    return this.roleRepository.listRoles(skip, take)
+  }
+  /**
+   * Retrieves the details of a specific role by its ID.
+   * @param roleId - The ID of the role to retrieve.
+   * @returns A Promise resolving to the role response object.
+   * @throws RoleNotFoundException if the role does not exist or has been soft-deleted.
+   */
+  async getRoleById(roleId: number): Promise<RoleResponseType> {
+    const role = await this.roleRepository.findRoleById(roleId)
+    return this.mapToResponseType(role)
+  }
+
+  /**
+   * Updates an existing role.
+   * @param roleId - The ID of the role to update.
+   * @param data - A partial object containing fields to update (name, description, isActive).
+   * @returns A Promise resolving to the updated role response object.
+   * @throws RoleNotFoundException if the role does not exist or has been soft-deleted.
+   * @throws RoleAlreadyExistsException if updating the role causes a unique constraint violation (duplicate name).
+   * @throws InternalUpdateRoleErrorException for unexpected database errors.
+   */
+  async updateRole(roleId: number, data: Partial<CreateRoleBodyType>): Promise<RoleResponseType> {
+    try {
+      const updated = await this.roleRepository.updateRole(roleId, data)
+      return this.mapToResponseType(updated)
+    } catch (error) {
+      if (error === RoleNotFoundException) throw error
+      this.handlePrismaError(error, 'updateRole')
+    }
+  }
+
+  /**
+   * Soft deletes a role by marking it as deleted.
+   * @param roleId - The ID of the role to soft delete.
+   * @returns A Promise resolving to an object containing a success message key.
+   * @throws RoleNotFoundException if the role does not exist or is already deleted.
+   * @throws InternalDeleteRoleErrorException for unexpected database errors.
+   */
+  async softDeleteRole(roleId: number): Promise<{ message: string }> {
+    try {
+      await this.roleRepository.softDeleteRole(roleId)
+      return { message: RoleMessages.ROLE_DELETED_SUCCESS }
+    } catch (error) {
+      if (error === RoleNotFoundException) throw error
+      this.handlePrismaError(error, 'softDeleteRole')
+    }
+  }
+
+  /**
+   * Restores a previously soft-deleted role.
+   * @param roleId - The ID of the role to restore.
+   * @returns A Promise resolving to an object containing a success message key.
+   * @throws RoleNotFoundException if the role does not exist or is not soft-deleted.
+   * @throws InternalRestoreRoleErrorException for unexpected database errors.
+   */
+  async restoreRole(roleId: number): Promise<{ message: string }> {
+    try {
+      await this.roleRepository.restoreRole(roleId)
+      return { message: RoleMessages.ROLE_RESTORED_SUCCESS }
+    } catch (error) {
+      if (error === RoleNotFoundException) throw error
+      this.handlePrismaError(error, 'restoreRole')
     }
   }
 }
