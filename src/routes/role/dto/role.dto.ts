@@ -11,4 +11,7 @@ export class RoleIdParamDTO extends createZodDto(RoleIdParamSchema){}
 
 export class AssignPermissionToRoleDTO extends createZodDto(AssignPermissionsToRoleSchema) {}
 
-export class UpdateRoleBodyDTO extends createZodDto(CreateRoleBodySchema.partial()) {}
+
+export const UpdateRoleBodySchema = CreateRoleBodySchema.partial();
+
+export class UpdateRoleBodyDTO extends createZodDto(UpdateRoleBodySchema) {}

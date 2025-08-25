@@ -7,6 +7,7 @@ import {
   CreateRoleBodyDTO,
   CreateRoleResDTO,
   RoleIdParamDTO,
+  UpdateRoleBodyDTO,
 } from './dto/role.dto'
 import { RoleService } from './role.service'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
@@ -89,7 +90,7 @@ export class RoleController {
   @Patch(':roleId')
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(CreateRoleResDTO)
-  async updateRole(@Param() params: RoleIdParamDTO, @Body() body: Partial<CreateRoleBodyDTO>) {
+  async updateRole(@Param() params: RoleIdParamDTO, @Body() body: UpdateRoleBodyDTO) {
     return await this.roleService.updateRole(params.roleId, body)
   }
 
