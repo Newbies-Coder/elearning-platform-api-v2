@@ -5,13 +5,13 @@ import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core'
 import CustomZodValidationPipe from './shared/pipes/custom-zod-validation.pipe'
 import { ZodSerializerInterceptor } from 'nestjs-zod'
 import { HttpExceptionFilter } from './shared/filters/http-exception.filter'
-import { UsersModule } from './routes/users/users.module'
 import { CourseModule } from './routes/course/course.module'
 import { RoleModule } from './routes/role/role.module'
 import { PermissionModule } from './routes/permission/permission.module'
+import { EnrollModule } from './routes/enroll/enroll.module'
 
 @Module({
-  imports: [SharedModule, AuthModule, CourseModule, UsersModule, RoleModule, PermissionModule],
+  imports: [SharedModule, AuthModule, CourseModule, RoleModule, PermissionModule, EnrollModule],
   controllers: [],
   providers: [
     {
