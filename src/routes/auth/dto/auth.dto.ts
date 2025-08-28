@@ -1,4 +1,18 @@
-import { AuthStateSchema, LogoutBodySchema, OAuthCallbackQuerySchema, ProfileResSchema, UpdateUserProfileSchema, ForgotPasswordSchema, GetUsersResSchema, LockUserBodySchema, UserIdParamSchema, UserLockResSchema, CreateUserViolationBodySchema, CreateUserViolationResSchema } from './../auth.model'
+import {
+  AuthStateSchema,
+  LogoutBodySchema,
+  OAuthCallbackQuerySchema,
+  ProfileResSchema,
+  UpdateAvatarResSchema,
+  UpdateUserProfileSchema,
+  ForgotPasswordSchema,
+  GetUsersResSchema,
+  LockUserBodySchema,
+  UserIdParamSchema,
+  UserLockResSchema,
+  CreateUserViolationBodySchema,
+  CreateUserViolationResSchema,
+} from './../auth.model'
 import { createZodDto } from 'nestjs-zod'
 import {
   DeviceSchema,
@@ -22,9 +36,9 @@ export class LoginBodyDTO extends createZodDto(LoginBodySchema) {}
 
 export class LoginResDTO extends createZodDto(LoginResSchema) {}
 
-export class ForgotPasswordResDTO extends createZodDto(ForgotPasswordSchema){}
+export class ForgotPasswordResDTO extends createZodDto(ForgotPasswordSchema) {}
 
-export class ResetPasswordResDTO extends createZodDto(ForgotPasswordSchema){}
+export class ResetPasswordResDTO extends createZodDto(ForgotPasswordSchema) {}
 
 export class RefreshTokenBodyDTO extends createZodDto(RefreshTokenBodySchema) {}
 
@@ -47,3 +61,4 @@ export class UserIdParamDTO extends createZodDto(UserIdParamSchema) {}
 export class UserLockResDTO extends createZodDto(UserLockResSchema) {}
 export class CreateUserViolationBodyDTO extends createZodDto(CreateUserViolationBodySchema) {}
 export class CreateUserViolationResDTO extends createZodDto(CreateUserViolationResSchema) {}
+export class UpdateAvatarResDTO extends createZodDto(UpdateAvatarResSchema) {}

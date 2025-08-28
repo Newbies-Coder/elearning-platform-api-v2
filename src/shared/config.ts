@@ -81,6 +81,33 @@ const EnvSchema = z.object({
   OAUTH_DEFAULT_PHONE_NUMBER: z.string().min(1, { message: 'OAUTH_DEFAULT_PHONE_NUMBER is required' }),
   OAUTH_DEFAULT_AVATAR: z.string().min(1, { message: 'OAUTH_DEFAULT_AVATAR is required' }),
   START_URL: z.string().url({ message: 'START_URL must be a valid URL' }),
+  CLOUDINARY_NAME: z.string().min(1, { message: 'CLOUDINARY_NAME is required' }),
+  CLOUDINARY_API_KEY: z.string().min(1, { message: 'CLOUDINARY_API_KEY is required' }),
+  CLOUDINARY_API_SECRET: z.string().min(1, { message: 'CLOUDINARY_API_SECRET is required' }),
+  CLOUDINARY_DEFAULT_FOLDER: z.string().default('avatars'),
+  CLOUDINARY_RETRY_ATTEMPTS: z
+    .string()
+    .default('3')
+    .transform(Number)
+    .refine((v) => Number.isInteger(v) && v >= 0, {
+      message: 'CLOUDINARY_RETRY_ATTEMPTS must be a non-negative integer',
+    }),
+
+  CLOUDINARY_MIN_TIMEOUT_MS: z
+    .string()
+    .default('1000')
+    .transform(Number)
+    .refine((v) => Number.isInteger(v) && v >= 0, {
+      message: 'CLOUDINARY_MIN_TIMEOUT_MS must be a non-negative integer',
+    }),
+
+  CLOUDINARY_MAX_TIMEOUT_MS: z
+    .string()
+    .default('5000')
+    .transform(Number)
+    .refine((v) => Number.isInteger(v) && v >= 0, {
+      message: 'CLOUDINARY_MAX_TIMEOUT_MS must be a non-negative integer',
+    }),
 })
 
 // Parse and validate process.env
@@ -130,5 +157,14 @@ export const envConfig = {
     PHONE_NUMBER: parsedEnv.data.OAUTH_DEFAULT_PHONE_NUMBER,
     AVATAR: parsedEnv.data.OAUTH_DEFAULT_AVATAR,
   },
-  startUrl: parsedEnv.data.START_URL
+  startUrl: parsedEnv.data.START_URL,
+  cloudinary: {
+    name: parsedEnv.data.CLOUDINARY_NAME,
+    apiKey: parsedEnv.data.CLOUDINARY_API_KEY,
+    apiSecret: parsedEnv.data.CLOUDINARY_API_SECRET,
+    defaultFolder: parsedEnv.data.CLOUDINARY_DEFAULT_FOLDER,
+  },
+  retryAttempts: parsedEnv.data.CLOUDINARY_RETRY_ATTEMPTS,
+  minTimeoutMs: parsedEnv.data.CLOUDINARY_MIN_TIMEOUT_MS,
+  maxTimeoutMs: parsedEnv.data.CLOUDINARY_MAX_TIMEOUT_MS,
 }

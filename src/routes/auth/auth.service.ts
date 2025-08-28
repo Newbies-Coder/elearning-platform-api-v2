@@ -18,6 +18,7 @@ import {
   RefreshTokenBodyType,
   RegisterBodyType,
   SendOTPBodyType,
+  UpdateAvatarResType,
   UpdateUserProfileType,
   ForgotPasswordType,
   ResetPasswordType,
@@ -55,6 +56,7 @@ import {
 import { AuthMessages } from 'src/shared/constants/message.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { ActionTaken } from 'src/shared/constants/user.constant'
+import { MESSAGES } from 'src/shared/constants/succes-message.constant'
 
 @Injectable()
 export class AuthService {
@@ -774,6 +776,27 @@ export class AuthService {
     } catch (error) {
       if (error instanceof HttpException) throw error
       throw InternalCreateViolationErrorException
+    }
+  }
+  /**
+   * Updates the avatar URL of the user.
+   *
+   * @param userId - The ID of the user.
+   * @param avatarUrl - The new avatar URL.
+   * @returns The updated avatar URL.
+   */
+  async updateUserAvatar(userId: number, avatarUrl: string): Promise<UpdateAvatarResType> {
+    const user = await this.authRepository.findUserById(userId)
+    if (!user) {
+      throw UserNotFoundException
+    }
+
+    await this.authRepository.validateUserStatus(userId)
+
+    const updated = await this.authRepository.updateAvatarUser(userId, { avatar: avatarUrl })
+    return {
+      message: MESSAGES.USER.AVATAR_UPDATED,
+      avatar: updated.avatar,
     }
   }
 }

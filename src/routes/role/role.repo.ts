@@ -2,16 +2,48 @@ import { Injectable } from '@nestjs/common'
 import { RoleType } from '../auth/auth.model'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import {
-  AssignRolesToUserBodyType,
   CreateRoleBodyType,
   RoleWithPermissionsType,
   RoleWithRelationsType,
+  AssignRolesToUserBodyType,
   UserWithRolesResType,
 } from './role.model'
-
+import { Prisma } from '@prisma/client'
+import { RoleNotFoundException } from './role.error'
+import { PAGINATION } from 'src/shared/constants/pagination.constant'
+export const ROLE_DEFAULT_SELECT = {
+  id: true,
+  name: true,
+  description: true,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+  createdById: true,
+  updatedById: true,
+} as const
 @Injectable()
 export class RoleRepository {
   constructor(private readonly prismaService: PrismaService) {}
+  private async checkExists(
+    id: number,
+    mustBeDeleted = false,
+    client: PrismaService | Prisma.TransactionClient = this.prismaService,
+  ): Promise<void> {
+    const role = await client.role.findUnique({
+      where: { id },
+      select: { id: true, deletedAt: true },
+    })
+    if (!role) {
+      throw RoleNotFoundException
+    }
+    if (mustBeDeleted && role.deletedAt === null) {
+      throw RoleNotFoundException
+    }
+    if (!mustBeDeleted && role.deletedAt !== null) {
+      throw RoleNotFoundException
+    }
+  }
+
   /**
    * Finds a role by its name.
    * @param name - The role name to search for.
@@ -111,17 +143,37 @@ export class RoleRepository {
       select: { id: true, email: true },
     })
   }
+  /**
+   * Retrieves the list of roles.
+   * Excludes soft-deleted roles. Supports pagination for large datasets.
+   * @param skip - Number of roles to skip (default: 0).
+   * @param take - Number of roles to return (default: 10).
+   * @returns Array of roles.
+   * @example
+   * await listRoles(0, 10); // Returns first 10 roles
+   */
+  async listRoles(skip: number = PAGINATION.DEFAULT_SKIP, take: number = PAGINATION.DEFAULT_TAKE) {
+    return this.prismaService.role.findMany({
+      where: { deletedAt: null },
+      select: ROLE_DEFAULT_SELECT,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take,
+    })
+  }
 
   /**
-   * Finds an active (not soft-deleted) role by ID.
-   * Uses `findFirst` with `deletedAt: null` and selects minimal fields.
-   * @param id - The role ID to look up.
-   * @returns The role record `{ id, name }` if found; otherwise `null`.
+   * Retrieves a role by its ID.
+   * Throws a RoleNotFoundException if the role does not exist or has been soft-deleted.
+   * @param id - The ID of the role to retrieve.
+   * @returns A Promise resolving to the role with default fields selected.
+   * @throws RoleNotFoundException if the role is not found or is soft-deleted.
    */
   async findRoleById(id: number) {
-    return await this.prismaService.role.findFirst({
-      where: { id, deletedAt: null },
-      select: { id: true, name: true },
+    await this.checkExists(id, false)
+    return this.prismaService.role.findUnique({
+      where: { id },
+      select: ROLE_DEFAULT_SELECT,
     })
   }
 
@@ -159,5 +211,84 @@ export class RoleRepository {
         },
       },
     })
+  }
+  /**
+   * Updates a role with the provided data.
+   * Executes inside a transaction and throws if the role does not exist or has been soft-deleted.
+   * @param id - The ID of the role to update.
+   * @param data - The updated role data (partial input or Prisma update input).
+   * @returns A Promise resolving to the updated role with default fields selected.
+   * @throws RoleNotFoundException if the role is not found or is soft-deleted.
+   */
+  async updateRole(id: number, data: Prisma.RoleUpdateInput | Partial<CreateRoleBodyType>) {
+    return this.prismaService.$transaction(async (tx) => {
+      await this.checkExists(id, false, tx)
+      return tx.role.update({
+        where: { id },
+        data,
+        select: ROLE_DEFAULT_SELECT,
+      })
+    })
+  }
+
+  /**
+   * Soft deletes a role by marking its deletedAt field.
+   * Executes inside a transaction and throws if the role does not exist or has already been deleted.
+   * @param id - The ID of the role to soft delete.
+   * @returns A Promise resolving to the soft-deleted role's ID and name.
+   * @throws RoleNotFoundException if the role is not found or already soft-deleted.
+   */
+  async softDeleteRole(id: number) {
+    return this.prismaService.$transaction(async (tx) => {
+      await this.checkExists(id, false, tx)
+      return tx.role.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+        select: { id: true, name: true },
+      })
+    })
+  }
+
+  /**
+   * Restores a previously soft-deleted role.
+   * Executes inside a transaction and throws if the role does not exist or is not soft-deleted.
+   * @param id - The ID of the role to restore.
+   * @returns A Promise resolving to the restored role's ID and name.
+   * @throws RoleNotFoundException if the role is not found or is not soft-deleted.
+   */
+  async restoreRole(id: number) {
+    return this.prismaService.$transaction(async (tx) => {
+      await this.checkExists(id, true, tx)
+      return tx.role.update({
+        where: { id },
+        data: { deletedAt: null },
+        select: { id: true, name: true },
+      })
+    })
+  }
+
+  /**
+   * Checks if a role with the given ID exists and has not been soft-deleted.
+   * @param id - The ID of the role to check.
+   * @returns A Promise resolving to true if the role exists and is active, otherwise false.
+   */
+  async existsRole(id: number): Promise<boolean> {
+    const found = await this.prismaService.role.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    })
+    return !!found
+  }
+
+  /**
+   * Checks if there is at least one active (non-soft-deleted) role in the system.
+   * @returns A Promise resolving to true if any active role exists, otherwise false.
+   */
+  async hasAnyRole(): Promise<boolean> {
+    const found = await this.prismaService.role.findFirst({
+      where: { deletedAt: null },
+      select: { id: true },
+    })
+    return !!found
   }
 }
