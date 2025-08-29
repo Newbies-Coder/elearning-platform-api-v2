@@ -60,7 +60,7 @@ export const InternalCreateViolationErrorException = new InternalServerErrorExce
   path: 'user.violation',
 })
 
-export const UserInactiveException = new ForbiddenException({
-  message: 'Error.UserInactive',
+export const UserBlockedException = new ForbiddenException({
+  message: 'Error.UserBlocked',
   path: 'user.status',
 })

@@ -17,10 +17,6 @@ export const FollowResSchema = z.object({
   followerId: z.number().int().positive(),
 })
 
-export const FollowSchema = FollowResSchema.pick({
-  followerId: true
-})
-
 export const UnfollowResSchema = z.object({
   success: z.literal(true),
 })

@@ -50,7 +50,7 @@ import {
   LockDurationRequiredForViolationException,
   LockPayloadRequiredException,
   LockUntilMustBeFutureException,
-  UserInactiveException,
+  UserBlockedException,
   UserNotFoundException,
 } from './auth.error'
 import { AuthMessages } from 'src/shared/constants/message.constant'
@@ -387,7 +387,7 @@ export class AuthService {
 
       const accountInactive = await this.authRepository.findUser(body.email)
       if (!accountInactive) throw UserNotFoundException
-      if (user.status === UserStatus.INACTIVE) throw UserInactiveException
+      if (user.status === UserStatus.INACTIVE || user.status === UserStatus.BLOCKED) throw UserBlockedException
 
       const isPasswordValid = await this.hashingService.comparePassword(body.password, user.password)
       if (!isPasswordValid) {

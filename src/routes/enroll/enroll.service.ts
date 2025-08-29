@@ -9,6 +9,7 @@ import { UserStatus } from 'src/shared/constants/auth.constant'
 import { EmailService } from 'src/shared/services/email.service'
 import { EnrollRepository } from './enroll.repo'
 import { envConfig } from 'src/shared/config'
+import { EnrollmentType } from './enroll.model'
 
 type EnrollSource = 'purchase' | 'manual' | 'free'
 
@@ -32,7 +33,7 @@ export class EnrollService {
    * @throws CourseNotFoundException            - When the course does not exist or is soft-deleted
    * @throws InternalCreateEnrollmentException  - For any unexpected errors during create/email steps
    */
-  async createAndNotify(userId: number, courseId: number, source: EnrollSource = 'purchase') {
+  async createAndNotify(userId: number, courseId: number, source: EnrollSource = 'purchase') : Promise<EnrollmentType>{
     try {
       const user = await this.enrollRepository.findUserForEnroll(userId)
       if (!user) throw UserNotFoundException

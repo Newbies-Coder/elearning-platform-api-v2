@@ -36,9 +36,6 @@ export class RoleRepository {
     if (!role) {
       throw RoleNotFoundException
     }
-    if (mustBeDeleted && role.deletedAt === null) {
-      throw RoleNotFoundException
-    }
     if (!mustBeDeleted && role.deletedAt !== null) {
       throw RoleNotFoundException
     }

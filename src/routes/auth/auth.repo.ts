@@ -403,7 +403,7 @@ export class AuthRepository {
   async lockUser({ id, until, updatedById }: { id: number; until: Date; updatedById: number }) {
     return await this.prismaService.user.update({
       where: { id },
-      data: { lockExpirationDate: until, updatedById, status: UserStatus.INACTIVE },
+      data: { lockExpirationDate: until, updatedById, status: UserStatus.BLOCKED },
       select: { id: true, email: true, lockExpirationDate: true },
     })
   }

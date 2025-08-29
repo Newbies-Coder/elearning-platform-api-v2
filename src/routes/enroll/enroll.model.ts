@@ -11,5 +11,8 @@ export const CreateEnrollmentResSchema = z.object({
   enrollmentId: z.number().int().positive().optional(),
 })
 
+export const EnrollmentSchema = CreateEnrollmentResSchema
+
+export type EnrollmentType = z.infer<typeof EnrollmentSchema>
 export type CreateEnrollmentBodyType = z.infer<typeof CreateEnrollmentBodySchema>
 export type CreateEnrollmentResType = z.infer<typeof CreateEnrollmentResSchema>
