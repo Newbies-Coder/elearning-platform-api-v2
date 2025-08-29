@@ -76,16 +76,136 @@ export class EmailService {
     const brand = '#6D28D9'
     const text = `Xin chào ${args.username}, bạn đã đăng ký khóa học "${args.courseTitle}" thành công. Bắt đầu học: ${args.startUrl}`
 
-    const esc = (s: string) =>
+    const escHtml = (s: string) =>
       String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+    const ORDER_CODE = 'INV-DEMO-0001'
+    const TRANSACTION_DATE = new Date().toISOString()
+    const LIST_PRICE = 299_000 // Giá niêm yết (VND)
+    const YOUR_PRICE = 99_000 // Giá của bạn (VND)
+    const DISCOUNT = LIST_PRICE - YOUR_PRICE
+    const TAX = 0
+    const TOTAL = YOUR_PRICE + TAX
+
+    function renderBill(data: {
+      transactionDate: string
+      transactionNumber: string
+      courseName: string
+      listPrice: number
+      yourPrice: number
+      subtotal: number
+      taxRate: string
+      tax: number
+      credits: number
+      total: number
+      purchaserName: string
+      paymentMethod: string
+      sellerName: string
+      sellerAddress: string
+      helpUrl: string
+    }) {
+      const row = (l: string, r: string, bold = false) => `
+    <tr>
+      <td style="padding:6px 0;color:#6b7280;font-size:12px">${escHtml(l)}</td>
+      <td align="right" style="padding:6px 0;${bold ? 'font-weight:700;' : ''}font-size:12px;color:#111827">${r}</td>
+    </tr>`
+
+      return `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+         style="border:1px solid #e5e7eb;border-radius:10px;background:#fff;font-family:Arial,Helvetica,sans-serif">
+    <tr>
+      <td style="padding:14px 16px">
+        <div style="font-size:12px;color:#111827;line-height:1.6">
+          <div><b>Transaction date:</b> ${escHtml(data.transactionDate)}</div>
+          <div><b>Transaction number:</b> ${escHtml(data.transactionNumber)}</div>
+        </div>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+               style="margin-top:10px;border-collapse:collapse">
+          <thead>
+            <tr>
+              <th align="left"  style="border-bottom:1px solid #e5e7eb;padding:8px 0;font-size:12px;color:#6b7280">Course name</th>
+              <th align="right" style="border-bottom:1px solid #e5e7eb;padding:8px 0;font-size:12px;color:#6b7280">List price</th>
+              <th align="right" style="border-bottom:1px solid #e5e7eb;padding:8px 0;font-size:12px;color:#6b7280">Your price</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="padding:10px 0;font-size:12px;color:#111827">${escHtml(data.courseName)}</td>
+              <td align="right" style="padding:10px 0;font-size:12px">${currencyVND(data.listPrice)}</td>
+              <td align="right" style="padding:10px 0;font-size:12px">${currencyVND(data.yourPrice)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px">
+          ${row('Subtotal:', currencyVND(data.subtotal))}
+          ${row('Tax rate:', escHtml(data.taxRate))}
+        </table>
+
+        <div style="height:1px;background:#e5e7eb;margin:12px 0"></div>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          ${row('Tax:', currencyVND(data.tax))}
+          ${row('Credits:', currencyVND(data.credits))}
+          ${row('Total:', currencyVND(data.total), true)}
+        </table>
+
+        <div style="height:1px;background:#e5e7eb;margin:14px 0"></div>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;color:#111827">
+          <tr>
+            <td width="50%" valign="top" style="padding-right:10px">
+              <div style="font-weight:700;margin-bottom:6px">Purchased by</div>
+              <div style="margin-bottom:6px">${escHtml(data.purchaserName)}</div>
+              <div style="color:#6b7280">Payment method: ${escHtml(data.paymentMethod)}</div>
+            </td>
+            <td width="50%" valign="top" style="padding-left:10px">
+              <div style="font-weight:700;margin-bottom:6px">Sold by</div>
+              <div>${escHtml(data.sellerName)}</div>
+              <div style="color:#6b7280">${escHtml(data.sellerAddress)}</div>
+            </td>
+          </tr>
+        </table>
+
+        <div style="height:1px;background:#e5e7eb;margin:14px 0"></div>
+
+        <div style="font-size:12px;color:#111827">
+          <div style="font-weight:700;margin-bottom:6px">Need help?</div>
+          <div>Visit our <a href="${escHtml(data.helpUrl)}" target="_blank" style="color:#2563eb">Help Center</a> for support.</div>
+        </div>
+      </td>
+    </tr>
+  </table>`
+    }
+
+    const currencyVND = (n: number) =>
+      new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(n)
+
+    const billHtml = renderBill({
+      transactionDate: '27/08/2025',
+      transactionNumber: 'PD-CC-66D64B6E595857656B717945A413D3D', // demo
+      courseName: args.courseTitle,
+      listPrice: 399000,
+      yourPrice: 0,
+      subtotal: 0,
+      taxRate: '0%',
+      tax: 0,
+      credits: 0,
+      total: 0,
+      purchaserName: args.username,
+      paymentMethod: 'free method',
+      sellerName: 'Elearning, Inc.',
+      sellerAddress: '600 Harrison Street, 3rd Floor, San Francisco, CA 94107, US',
+      helpUrl: 'https://your-domain.com/help',
+    })
     const html = `
   <!doctype html>
   <html lang="vi">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>${esc(subject)}</title>
+    <title>${escHtml(subject)}</title>
     <style>
       body { background:#f6f7fb; margin:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,Arial,sans-serif; color:#111827; }
       a { text-decoration:none; }
@@ -114,9 +234,9 @@ export class EmailService {
         <div class="header">Elearning</div>
         <div class="body">
           <h1> Đăng ký khóa học thành công!</h1>
-          <p>Xin chào <b>${esc(args.username)}</b>,</p>
-          <p>Bạn đã đăng ký khoá học <b>${esc(args.courseTitle)}</b> thành công.</p>
-          <span class="pill">Nguồn: ${esc(args.source ?? 'purchase')}</span>
+          <p>Xin chào <b>${escHtml(args.username)}</b>,</p>
+          <p>Bạn đã đăng ký khoá học <b>${escHtml(args.courseTitle)}</b> thành công.</p>
+          <span class="pill">Nguồn: ${escHtml(args.source ?? 'purchase')}</span>
 
           <!-- CTA: BULLETPROOF BUTTON -->
           <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:18px auto 6px;">
@@ -124,7 +244,7 @@ export class EmailService {
               <td bgcolor="${brand}" style="border-radius:12px; mso-padding-alt:12px 20px; text-align:center;">
                 <!--[if mso]>
                   <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml"
-                    href="${esc(args.startUrl)}"
+                    href="${escHtml(args.startUrl)}"
                     style="height:44px;v-text-anchor:middle;width:220px;"
                     arcsize="20%" strokecolor="${brand}" fillcolor="${brand}">
                     <w:anchorlock/>
@@ -134,7 +254,7 @@ export class EmailService {
                   </v:roundrect>
                 <![endif]-->
                 <!--[if !mso]><!-- -->
-                <a href="${esc(args.startUrl)}"
+                <a href="${escHtml(args.startUrl)}"
                    target="_blank" rel="noopener"
                    style="
                      display:inline-block;
@@ -154,7 +274,7 @@ export class EmailService {
             </tr>
           </table>
           <!-- /CTA -->
-
+          ${billHtml}
           <hr class="hr" />
           <p style="font-size:12px;color:#6b7280;">
             Nếu bạn không thực hiện thao tác này, có thể bỏ qua email. Mọi thắc mắc vui lòng phản hồi lại email để được hỗ trợ.
