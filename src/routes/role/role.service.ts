@@ -1,16 +1,25 @@
 import { isUniqueConstraintPrismaError } from 'src/shared/helper'
 import {
   InternalAssignPermissionsToRoleErrorException,
+  InternalAssignRolesToUserErrorException,
   InternalCreateRoleErrorException,
+  RoleAlreadyExistsException,
+  RoleNotFoundException,
+  UserNotFoundException,
   InternalDeleteRoleErrorException,
   InternalRestoreRoleErrorException,
   InternalUpdateRoleErrorException,
-  RoleAlreadyExistsException,
-  RoleNotFoundException,
 } from './role.error'
-import { AssignPermissionToRoleType, CreateRoleBodyType, RoleResponseType, RoleWithRelationsType } from './role.model'
+import {
+  AssignPermissionToRoleType,
+  AssignRolesToUserBodyType,
+  CreateRoleBodyType,
+  RoleResponseType,
+  RoleWithRelationsType,
+  UserWithRolesResType,
+} from './role.model'
 import { RoleRepository } from './role.repo'
-import { Injectable } from '@nestjs/common'
+import { HttpException, Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { RoleMessages } from 'src/shared/constants/message.constant'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
@@ -108,6 +117,41 @@ export class RoleService {
     }
   }
 
+  /**
+   * Replace a user's **single role** with the provided `roleId` (direct REPLACE).
+   * @param params
+   * @param {number} params.id                    The user ID to update.
+   * @param {AssignRolesToUserBodyType} params.data  Body containing the target `roleId`.
+   * @param {number} params.updatedById           The admin/actor ID performing the change.
+   * @returns {Promise<UserWithRolesResType>} The updated user with its current role.
+   * @throws {UserNotFoundException} If the user does not exist or was soft-deleted.
+   * @throws {RoleNotFoundException} If the given `roleId` does not exist.
+   * @throws {InternalAssignRolesToUserErrorException} For any unexpected errors
+   */
+  async assignRolesToUser({
+    id,
+    data,
+    updatedById,
+  }: {
+    id: number
+    data: AssignRolesToUserBodyType
+    updatedById: number
+  }): Promise<UserWithRolesResType> {
+    try {
+      const existingUser = await this.roleRepository.findUserById(id)
+      if (!existingUser) throw UserNotFoundException
+
+      const existingRole = await this.roleRepository.findRoleById(data.roleId)
+      if (!existingRole) throw RoleNotFoundException
+
+      const updated = await this.roleRepository.setRolesForUser({ id, data, updatedById })
+
+      return updated
+    } catch (error) {
+      if (error instanceof HttpException) throw error
+      throw InternalAssignRolesToUserErrorException
+    }
+  }
   /**
    * Retrieves a list of all roles.
    * Delegates to the repository to fetch all non-deleted roles.

@@ -489,6 +489,7 @@ model Enrollment {
   updatedById       Int?
   deletedAt         DateTime?
 
+  @@unique([userId, courseId])
   @@index([createdAt])
   @@index([userId])
   @@index([courseId])
@@ -1034,6 +1035,7 @@ model Follower {
   updatedById       Int?
   deletedAt         DateTime?
 
+  @@unique([userId, teacherId])
   @@index([createdAt])
   @@index([userId])
   @@index([teacherId])

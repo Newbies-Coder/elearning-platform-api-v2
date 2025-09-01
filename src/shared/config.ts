@@ -80,6 +80,7 @@ const EnvSchema = z.object({
   OAUTH_DEFAULT_FULL_NAME: z.string().min(1, { message: 'OAUTH_DEFAULT_FULL_NAME is required' }),
   OAUTH_DEFAULT_PHONE_NUMBER: z.string().min(1, { message: 'OAUTH_DEFAULT_PHONE_NUMBER is required' }),
   OAUTH_DEFAULT_AVATAR: z.string().min(1, { message: 'OAUTH_DEFAULT_AVATAR is required' }),
+  START_URL: z.string().url({ message: 'START_URL must be a valid URL' }),
   CLOUDINARY_NAME: z.string().min(1, { message: 'CLOUDINARY_NAME is required' }),
   CLOUDINARY_API_KEY: z.string().min(1, { message: 'CLOUDINARY_API_KEY is required' }),
   CLOUDINARY_API_SECRET: z.string().min(1, { message: 'CLOUDINARY_API_SECRET is required' }),
@@ -156,6 +157,7 @@ export const envConfig = {
     PHONE_NUMBER: parsedEnv.data.OAUTH_DEFAULT_PHONE_NUMBER,
     AVATAR: parsedEnv.data.OAUTH_DEFAULT_AVATAR,
   },
+  startUrl: parsedEnv.data.START_URL,
   cloudinary: {
     name: parsedEnv.data.CLOUDINARY_NAME,
     apiKey: parsedEnv.data.CLOUDINARY_API_KEY,

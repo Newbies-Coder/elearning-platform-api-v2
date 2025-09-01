@@ -30,3 +30,4 @@ export const UserSchema = z.object({
   updatedAt: z.date(),
 })
 export type UserType = z.infer<typeof UserSchema>
+  

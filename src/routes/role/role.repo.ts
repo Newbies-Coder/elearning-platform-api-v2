@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common'
 import { RoleType } from '../auth/auth.model'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { CreateRoleBodyType, RoleWithPermissionsType, RoleWithRelationsType } from './role.model'
+import {
+  CreateRoleBodyType,
+  RoleWithPermissionsType,
+  RoleWithRelationsType,
+  AssignRolesToUserBodyType,
+  UserWithRolesResType,
+} from './role.model'
 import { Prisma } from '@prisma/client'
 import { RoleNotFoundException } from './role.error'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
@@ -28,9 +34,6 @@ export class RoleRepository {
       select: { id: true, deletedAt: true },
     })
     if (!role) {
-      throw RoleNotFoundException
-    }
-    if (mustBeDeleted && role.deletedAt === null) {
       throw RoleNotFoundException
     }
     if (!mustBeDeleted && role.deletedAt !== null) {
@@ -112,7 +115,7 @@ export class RoleRepository {
    * @returns A Promise resolving to the role with permissions, or null if not found or deleted.
    */
   async findOne(id: number): Promise<RoleWithPermissionsType | null> {
-    return await this.prismaService.role.findUnique({
+    return await this.prismaService.role.findFirst({
       where: {
         id,
         deletedAt: null,
@@ -125,6 +128,18 @@ export class RoleRepository {
     })
   }
 
+  /**
+   * Finds an active (not soft-deleted) user by ID.
+   * Uses `findFirst` with `deletedAt: null` and selects only minimal fields.
+   * @param id - The user ID to look up.
+   * @returns The user record `{ id, email }` if found; otherwise `null`.
+   */
+  async findUserById(id: number) {
+    return await this.prismaService.user.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, email: true },
+    })
+  }
   /**
    * Retrieves the list of roles.
    * Excludes soft-deleted roles. Supports pagination for large datasets.
@@ -159,6 +174,41 @@ export class RoleRepository {
     })
   }
 
+  /**
+   * Replaces a user's single role (direct assignment) and records the updater.
+   * @param params
+   * @param params.id          - The user ID to update.
+   * @param params.data        - Payload containing the target `roleId` to assign.
+   * @param params.updatedById - The ID of the actor performing the change (stored in `updatedById`).
+   * @returns The updated user with its `role` included:
+   *          `{ id, email, role: { id, name, description } }`
+   */
+  async setRolesForUser({
+    id,
+    data,
+    updatedById,
+  }: {
+    id: number
+    data: AssignRolesToUserBodyType
+    updatedById: number
+  }): Promise<UserWithRolesResType> {
+    return await this.prismaService.user.update({
+      where: { id },
+      data: {
+        ...data,
+        updatedById,
+      },
+      include: {
+        role: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+          },
+        },
+      },
+    })
+  }
   /**
    * Updates a role with the provided data.
    * Executes inside a transaction and throws if the role does not exist or has been soft-deleted.

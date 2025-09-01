@@ -1,12 +1,15 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Patch, Delete, Query } from '@nestjs/common'
+
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Patch, Delete, Query, Put } from '@nestjs/common'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import {
   AssignPermissionToRoleDTO,
   AssignPermissionToRoleResDTO,
+  AssignRolesToUserResDTO,
   CreateRoleBodyDTO,
   CreateRoleResDTO,
   RoleIdParamDTO,
+  UserIdParamDTO,
   UpdateRoleBodyDTO,
 } from './dto/role.dto'
 import { RoleService } from './role.service'
@@ -50,6 +53,26 @@ export class RoleController {
   async assignPermissionToRole(@Param() params: RoleIdParamDTO, @Body() body: AssignPermissionToRoleDTO) {
     return await this.roleService.assignPermissionToRole(params.roleId, body)
   }
+
+  /**
+   * Assigns (replaces) a user's single role.
+   * Requires Bearer authentication. The `userId` of the currently authenticated user
+   * will be recorded as the actor (`updatedById`) who performed the change.
+   * @param params - DTO containing the target `userId` from the route path.
+   * @param body   - DTO containing the `roleId` to assign to the user.
+   * @param userId - ID of the authenticated admin/actor (extracted from the access token).
+   * @returns The updated user record including its current role (response serialized by `AssignRolesToUserResDTO`).
+   */
+  @Auth([AuthTypes.BEARER])
+  @Put('users/:userId/roles')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(AssignRolesToUserResDTO)
+  async assignRolesToUser(
+    @Param() params: UserIdParamDTO,
+    @Body() body: RoleIdParamDTO,
+    @ActiveUser('userId') userId: number,
+  ) {
+    return await this.roleService.assignRolesToUser({ id: params.userId, data: body, updatedById: userId })}
   /**
    * Retrieves a list of all roles in the system.
    * Requires Bearer or API Key authentication with Admin role.
