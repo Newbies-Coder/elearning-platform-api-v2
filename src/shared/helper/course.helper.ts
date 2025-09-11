@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common'
-import { CourseStatus, Prisma } from '@prisma/client'
+import { CourseStatus, Prisma, PrismaClient } from '@prisma/client'
 import { CreateCourseType, UpdateCourseType } from 'src/routes/course/course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import {
@@ -8,6 +8,7 @@ import {
   CourseNotDeletedException,
   CourseNotFoundOrForbiddenException,
 } from '../constants/course-error.constant'
+import { COURSE_DETAIL_SELECT } from '../constants/course-field.constant'
 /**
  * Builds the Prisma-compatible data for creating a course.
  *
@@ -121,3 +122,49 @@ export async function diagnoseCourseFailure(
   // fallback (shouldn’t happen)
   throw CourseNotFoundOrForbiddenException
 }
+
+/**
+ * Get basic course info by userId & courseId
+ */
+export function getCourseRaw(prisma: PrismaClient, userId: number, courseId: number) {
+  return prisma.course.findFirst({
+    where: { id: courseId, createdById: userId, isDelete: false },
+    select: COURSE_DETAIL_SELECT,
+  })
+}
+
+/**
+ * Count modules of a course
+ */
+export function countModules(prisma: PrismaClient, courseId: number) {
+  return prisma.module.count({
+    where: { courseId, isDelete: false },
+  })
+}
+
+/**
+ * Count lessons of a course
+ */
+export function countLessons(prisma: PrismaClient, courseId: number) {
+  return prisma.lesson.count({
+    where: { module: { courseId }, isDelete: false },
+  })
+}
+
+/**
+ * Convert Decimal -> number in course entity
+ */
+export function formatCourse(courseRaw: any) {
+  return {
+    ...courseRaw,
+    price: (courseRaw.price as Prisma.Decimal).toNumber(),
+  }
+}
+
+// ensure course Exists
+export function ensureCourseExists(course: any) {
+  if (!course) {
+    throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+  }
+}
+
