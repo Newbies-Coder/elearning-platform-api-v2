@@ -1,0 +1,82 @@
+import { Injectable } from '@nestjs/common'
+import { ModuleRepository } from './module.repo'
+import {
+  CreateModuleResType,
+  CreateModuleType,
+  UpdateModuleType,
+  ModuleResType,
+  ListModulesResType,
+} from './module.model'
+
+@Injectable()
+export class ModuleService {
+  constructor(private readonly repo: ModuleRepository) {}
+  /**
+   * Creates a new module for a given course.
+   * - Persists the module entity in the database.
+   *
+   * @param userId - ID of the user creating the module
+   * @param courseId - ID of the course the module belongs to
+   * @param payload - Data required to create the module
+   * @returns The created module with its generated ID
+   * @throws BadRequestException if validation fails
+   */
+  async createModule(userId: number, courseId: number, payload: CreateModuleType): Promise<CreateModuleResType> {
+    
+    return this.repo.createModule(userId, courseId, payload)
+  }
+  /**
+   * Updates an existing module.
+   * - Ensures the user has permission to update the module.
+   *
+   * @param userId - ID of the user updating the module
+   * @param moduleId - ID of the module to update
+   * @param payload - Updated data for the module
+   * @returns The updated module entity
+   * @throws NotFoundException if the module does not exist
+   * @throws ForbiddenException if the user is not allowed to update
+   */
+  updateModule(userId: number, moduleId: number, payload: UpdateModuleType): Promise<ModuleResType> {
+    return this.repo.updateModule(userId, moduleId, payload)
+  }
+
+  /**
+   * Soft deletes a module (marks it as deleted without removing from DB).
+   *
+   * @param userId - ID of the user deleting the module
+   * @param moduleId - ID of the module to delete
+   * @returns A success message indicating deletion
+   * @throws NotFoundException if the module does not exist
+   * @throws ForbiddenException if the user is not allowed to delete
+   */
+  deleteModule(userId: number, moduleId: number): Promise<{ message: string }> {
+    return this.repo.softDeleteModule(userId, moduleId)
+  }
+
+  /**
+   * Restores a previously soft-deleted module.
+   *
+   * @param userId - ID of the user restoring the module
+   * @param moduleId - ID of the module to restore
+   * @returns A success message indicating restoration
+   * @throws NotFoundException if the module does not exist
+   * @throws ForbiddenException if the user is not allowed to restore
+   */
+  restoreModule(userId: number, moduleId: number): Promise<{ message: string }> {
+    return this.repo.restoreModule(userId, moduleId)
+  }
+
+  /**
+   * Retrieves all modules belonging to a specific course.
+   *
+   * @param userId - ID of the user requesting the list
+   * @param courseId - ID of the course whose modules are listed
+   * @returns An object containing an array of modules
+   * @throws NotFoundException if the course does not exist
+   * @throws ForbiddenException if the user cannot access the course
+   */
+  async listModules(userId: number, courseId: number): Promise<ListModulesResType> {
+    const modules = await this.repo.listByCourse(userId, courseId)
+    return { items: modules }
+  }
+}
