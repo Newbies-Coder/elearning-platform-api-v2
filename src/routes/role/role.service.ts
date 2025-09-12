@@ -9,6 +9,7 @@ import {
   InternalDeleteRoleErrorException,
   InternalRestoreRoleErrorException,
   InternalUpdateRoleErrorException,
+  CannotUpdateAdminException,
 } from './role.error'
 import {
   AssignPermissionToRoleType,
@@ -19,10 +20,11 @@ import {
   UserWithRolesResType,
 } from './role.model'
 import { RoleRepository } from './role.repo'
-import { HttpException, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpException, Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { RoleMessages } from 'src/shared/constants/message.constant'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
+import { RoleName } from 'src/shared/constants/role.constant'
 
 @Injectable()
 export class RoleService {
@@ -110,9 +112,7 @@ export class RoleService {
 
       return roleWithPermissions
     } catch (error) {
-      if (error === RoleNotFoundException) {
-        throw error
-      }
+      if (error instanceof HttpException) throw error
       throw InternalAssignPermissionsToRoleErrorException
     }
   }
@@ -143,6 +143,7 @@ export class RoleService {
 
       const existingRole = await this.roleRepository.findRoleById(data.roleId)
       if (!existingRole) throw RoleNotFoundException
+      if (existingRole.name === RoleName.Admin) throw CannotUpdateAdminException
 
       const updated = await this.roleRepository.setRolesForUser({ id, data, updatedById })
 
@@ -225,5 +226,19 @@ export class RoleService {
       if (error === RoleNotFoundException) throw error
       this.handlePrismaError(error, 'restoreRole')
     }
+  }
+
+  async getPermissionsByRole(roleName: string): Promise<string[]> {
+    const triples = await this.roleRepository.getPermissionTriplesByRoleName(roleName.trim())
+
+    const norm = (s?: string | null) => (typeof s === 'string' ? s.toLowerCase().trim() : '')
+
+    const names = triples.map((t) => norm(t.name)).filter(Boolean)
+
+    const routeKeys = triples
+      .map((t) => `${norm(t.method)} ${norm(t.path)}`.trim())
+      .filter((k) => k.length > 1 && !k.startsWith(' '))
+
+    return Array.from(new Set([...names, ...routeKeys]))
   }
 }

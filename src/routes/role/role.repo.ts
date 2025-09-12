@@ -288,4 +288,27 @@ export class RoleRepository {
     })
     return !!found
   }
+
+  async getPermissionTriplesByRoleName(
+    roleName: string,
+  ): Promise<Array<{ name: string | null; method: string | null; path: string | null }>> {
+    const role = await this.prismaService.role.findFirst({
+      where: { name: roleName, deletedAt: null },
+      include: {
+        permissions: {
+          where: { deletedAt: null },
+          select: { name: true, method: true, path: true },
+        },
+      },
+    })
+    return role?.permissions ?? []
+  }
+
+  async getPermissionNamesByRoleName(roleName: string): Promise<string[]> {
+    const role = await this.prismaService.role.findFirst({
+      where: { name: roleName, deletedAt: null },
+      include: { permissions: { select: { name: true } } },
+    })
+    return role?.permissions?.map((p) => p.name) ?? []
+  }
 }

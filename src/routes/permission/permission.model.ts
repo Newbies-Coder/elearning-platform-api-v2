@@ -112,7 +112,7 @@ export const getPermissionResSchema = z.object({
   totalItems: z.number(),
 })
 
-export const UpdatePermissionBodySchema = CreatePermissionBodySchema
+export const UpdatePermissionBodySchema = CreatePermissionBodySchema.partial().strict()
 export const CreatePermissionResSchema = PermissionResponseSchema.extend({
   createdBy: InfoUserSchema.nullable().optional()
 })

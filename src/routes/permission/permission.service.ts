@@ -131,19 +131,7 @@ export class PermissionService {
 
       return this.mapToResponseType(updatePermission)
     } catch (error) {
-      if (isNotFoundPrismaError(error)) {
-        throw PermissionNotFoundException
-      }
-      if (isUniqueConstraintPrismaError(error)) {
-        throw PermissionAlreadyExistsException
-      }
-      if (
-        error instanceof NotFoundException ||
-        error instanceof BadRequestException ||
-        error instanceof ConflictException
-      ) {
-        throw error
-      }
+      if (error instanceof HttpException) throw error
       throw InternalUpdatePermissionErrorException
     }
   }
@@ -202,7 +190,7 @@ export class PermissionService {
 
       return permissionWithPermissions
     } catch (error) {
-      if (error === PermissionNotFoundException) {
+      if (error instanceof HttpException) {
         throw error
       }
       throw InternalAssignRoleToPermissionErrorException

@@ -139,7 +139,6 @@ export class FollowService {
 
       return { items, total, page: queryParam.page, limit: queryParam.limit }
     } catch (error) {
-      console.log(error)
       if (error instanceof HttpException) throw error
       throw InternalListFollowingErrorException
     }

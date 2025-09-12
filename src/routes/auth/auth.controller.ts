@@ -53,7 +53,7 @@ export class AuthController {
     this.facebookRedirectBase = new URL(envConfig.facebookClientRedirectUri)
   }
 
-  /**
+  /** 
    * Registers a new user with email/phone and password.
    * @param body - The user registration data.
    * @returns Registered user info and tokens.
@@ -85,6 +85,7 @@ export class AuthController {
    * @returns Access and refresh tokens.
    */
   @Post('login')
+  @IsPublic()
   @ZodSerializerDto(LoginResDTO)
   async login(@Body() body: LoginBodyDTO, @UserAgent() userAgent: string, @Ip() ip: string) {
     return await this.authService.login({
@@ -120,6 +121,7 @@ export class AuthController {
    * @returns A success message.
    */
   @Post('logout')
+  @Auth([AuthTypes.BEARER])
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(MessageResDTO)
   async logout(@Body() body: LogoutBodyDTO) {
