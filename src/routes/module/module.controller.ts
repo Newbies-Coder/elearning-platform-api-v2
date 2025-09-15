@@ -33,9 +33,9 @@ export class ModuleController {
   createModule(
     @ActiveUser('userId') userId: number,
     @Param('courseId', ParseIntPipe) courseId: number,
-    @Body() body: CreateModuleDTO,
+    @Body() body: CreateModuleDTO[],
   ) {
-    return this.service.createModule(userId, courseId, body)
+    return this.service.createModules(userId, courseId, body)
   }
 
   /**

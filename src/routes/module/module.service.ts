@@ -21,9 +21,8 @@ export class ModuleService {
    * @returns The created module with its generated ID
    * @throws BadRequestException if validation fails
    */
-  async createModule(userId: number, courseId: number, payload: CreateModuleType): Promise<CreateModuleResType> {
-    
-    return this.repo.createModule(userId, courseId, payload)
+  createModules(userId: number, courseId: number, payloads: CreateModuleType[]): Promise<CreateModuleResType[]> {
+    return this.repo.createModules(userId, courseId, payloads)
   }
   /**
    * Updates an existing module.

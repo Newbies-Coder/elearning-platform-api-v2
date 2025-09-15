@@ -77,21 +77,48 @@ export class ModuleRepository {
    * @returns The newly created module
    * @throws BadRequestException if the course is not found or not owned by the user
    */
-  async createModule(userId: number, courseId: number, payload: CreateModuleType): Promise<CreateModuleResType> {
+  async createModules(userId: number, courseId: number, payloads: CreateModuleType[]): Promise<CreateModuleResType[]> {
+    // 1. Ensure the course belongs to the user (ownership check)
     await this.assertCourseOwnedByUser(userId, courseId)
 
-    const chapterOrder = payload.chapterOrder ?? (await this.getNextChapterOrder(courseId))
+    // 2. Get the next available chapter order for this course
+    let nextOrder = await this.getNextChapterOrder(courseId)
 
-    return this.prisma.module.create({
-      data: {
+    // 3. Normalize input payloads → add required fields & auto-generate chapterOrder if missing
+    const data = payloads.map((p) => {
+      const order = p.chapterOrder ?? nextOrder++
+      return {
         courseId,
-        title: payload.title,
-        description: payload.description ?? null,
-        chapterOrder,
+        title: p.title,
+        description: p.description ?? null,
+        chapterOrder: order,
         createdById: userId,
-      },
-      select: MODULE_PUBLIC_SELECT,
+      }
     })
+
+    // 4. Transaction: insert all records and query back inserted modules
+    const createdModules = await this.prisma.$transaction(async (tx) => {
+      // Insert nhiều records
+      await tx.module.createMany({
+        data,
+        skipDuplicates: true,
+      })
+
+      //If titles are duplicated, it may return more than expected
+      const titles = data.map((d) => d.title)
+
+      return tx.module.findMany({
+        where: {
+          courseId,
+          createdById: userId,
+          title: { in: titles },
+        },
+        select: MODULE_PUBLIC_SELECT,
+        orderBy: { chapterOrder: 'asc' },
+      })
+    })
+
+    return createdModules
   }
 
   /**
