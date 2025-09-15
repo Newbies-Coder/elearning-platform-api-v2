@@ -1,11 +1,12 @@
 import { Auth } from 'src/shared/decorator/auth.decorator'
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common'
 import { ModuleService } from './module.service'
 import { RequireSellerRole } from 'src/shared/decorator/role.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import {
   CreateModuleDTO,
   CreateModuleResDTO,
+  ListModulesQueryDTO,
   ListModulesResDTO,
   UpdateModuleDTO,
   UpdateModuleResDTO,
@@ -99,7 +100,11 @@ export class ModuleController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(ListModulesResDTO)
-  listModules(@Param('courseId', ParseIntPipe) courseId: number, @ActiveUser('userId') userId: number) {
-    return this.service.listModules(userId, courseId)
+  listModules(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @ActiveUser('userId') userId: number,
+    @Query() query: ListModulesQueryDTO,
+  ) {
+    return this.service.listModules(userId, courseId, query)
   }
 }

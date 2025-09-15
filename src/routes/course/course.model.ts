@@ -1,5 +1,6 @@
 import { CourseStatus } from '@prisma/client'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/models/pagination.model'
 import { z } from 'zod'
 const COURSE_ERR = ERROR_MESSAGE.VALIDATION.COURSE
 export const CourseStatusEnum = z.nativeEnum(CourseStatus)
@@ -82,18 +83,13 @@ export const GetCourseResSchema = z.object({
 })
 
 // ADD: Query + Response for list
-export const ListCourseQuerySchema = z.object({
-  skip: z.coerce.number().int().nonnegative().default(0),
-  take: z.coerce.number().int().positive().max(100).default(10),
+export const ListCourseQuerySchema = PaginationQuerySchema.extend({
   status: CourseStatusEnum.optional(),
   categoryId: z.coerce.number().int().positive().optional(),
 })
 
-export const ListCourseResSchema = z.object({
+export const ListCourseResSchema = PaginationResBaseSchema.extend({ // form Pagination Scema 
   items: z.array(GetCourseResSchema),
-  total: z.number().int().nonnegative(),
-  skip: z.number().int().nonnegative(),
-  take: z.number().int().positive(),
 })
 
 // ADD: update status

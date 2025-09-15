@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/models/pagination.model'
 
 const MODULE_ERR = ERROR_MESSAGE.VALIDATION.MODULE
 
@@ -37,9 +38,13 @@ export const CreateModuleResSchema = z.object({
 export const UpdateModuleSchema = CreateModuleSchema.partial().strict()
 export const UpdateModuleResSchema = CreateModuleResSchema
 
-export const ListModulesResSchema = z.object({
+export const ListModulesResSchema = PaginationResBaseSchema.extend({
   items: z.array(CreateModuleResSchema),
 })
+
+export const ListModulesQuerySchema = PaginationQuerySchema
+
+
 export type CreateModuleType = z.infer<typeof CreateModuleSchema>
 export type CreateModuleResType = z.infer<typeof CreateModuleResSchema>
 export type UpdateModuleType = z.infer<typeof UpdateModuleSchema>

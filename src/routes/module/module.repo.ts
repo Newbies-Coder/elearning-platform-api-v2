@@ -5,7 +5,9 @@ import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MODULE_MESSAGES } from 'src/shared/constants/module-message.constant'
 import { ValidationService } from 'src/shared/services/validation.service'
 import { MODULE_PUBLIC_SELECT } from 'src/shared/constants/module.select'
-import { CreateModuleResType, CreateModuleType, ModuleResType, UpdateModuleType } from './module.model'
+import { CreateModuleResType, CreateModuleType, ListModulesResType, ModuleResType, UpdateModuleType } from './module.model'
+import { PaginationQueryType } from 'src/shared/models/pagination.model'
+import { Prisma } from '@prisma/client'
 
 @Injectable()
 export class ModuleRepository {
@@ -194,13 +196,26 @@ export class ModuleRepository {
    * @returns A list of modules belonging to the course
    * @throws BadRequestException if the course does not exist or is not owned by the user
    */
-  async listByCourse(userId: number, courseId: number): Promise<ModuleResType[]> {
+  async listModules(
+    userId: number,
+    courseId: number,
+    query: PaginationQueryType,
+  ):  Promise<ListModulesResType> {
     await this.assertCourseOwnedByUser(userId, courseId)
 
-    return this.prisma.module.findMany({
-      where: { courseId, isDelete: false },
-      orderBy: { chapterOrder: 'asc' },
-      select: MODULE_PUBLIC_SELECT,
-    })
+    const where: Prisma.ModuleWhereInput = { courseId, isDelete: false }
+
+    const [modules, total] = await this.prisma.$transaction([
+      this.prisma.module.findMany({
+        where,
+        select: MODULE_PUBLIC_SELECT,
+        orderBy: { chapterOrder: 'asc' },
+        skip: query.skip,
+        take: query.take,
+      }),
+      this.prisma.module.count({ where }),
+    ])
+
+    return { items: modules, total, skip: query.skip, take: query.take }
   }
 }

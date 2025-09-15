@@ -7,6 +7,7 @@ import {
   ModuleResType,
   ListModulesResType,
 } from './module.model'
+import { PaginationQueryType } from 'src/shared/models/pagination.model'
 
 @Injectable()
 export class ModuleService {
@@ -74,8 +75,11 @@ export class ModuleService {
    * @throws NotFoundException if the course does not exist
    * @throws ForbiddenException if the user cannot access the course
    */
-  async listModules(userId: number, courseId: number): Promise<ListModulesResType> {
-    const modules = await this.repo.listByCourse(userId, courseId)
-    return { items: modules }
+  async listModules(
+    userId: number,
+    courseId: number,
+    query: PaginationQueryType,
+  ): Promise<ListModulesResType> {
+    return this.repo.listModules(userId, courseId, query)
   }
 }
