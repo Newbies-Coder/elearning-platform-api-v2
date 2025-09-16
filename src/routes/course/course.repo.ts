@@ -278,7 +278,7 @@ export class CourseRepository {
     await this.validateActorForCourseMutation(userId)
 
     // get course raw and format price
-    const course = await getCourseRaw(this.prismaService, userId, courseId)
+    const course = await getCourseRaw(userId, courseId)
 
     ensureCourseExists(course)
     return formatCourse(course)
@@ -298,7 +298,7 @@ export class CourseRepository {
     const where: Prisma.CourseWhereInput = {
       createdById: userId,
       isDelete: false,
-      ...(query.status ? { status: query.status as CourseStatus } : {}), // spread operator 
+      ...(query.status ? { status: query.status as CourseStatus } : {}), // spread operator
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
     }
 
@@ -370,13 +370,13 @@ export class CourseRepository {
   async getCourseBuilder(userId: number, courseId: number): Promise<CourseBuilderResType> {
     await this.validation.validateUserStatus(userId)
 
-    const course = await getCourseRaw(this.prismaService, userId, courseId)
+    const course = await getCourseRaw(userId, courseId)
     ensureCourseExists(course)
 
     // count module and lesson
     const [moduleCount, lessonCount] = await this.prismaService.$transaction([
-      countModules(this.prismaService, courseId),
-      countLessons(this.prismaService, courseId),
+      countModules(courseId),
+      countLessons(courseId),
     ])
 
     return {
