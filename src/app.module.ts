@@ -10,9 +10,10 @@ import { RoleModule } from './routes/role/role.module'
 import { PermissionModule } from './routes/permission/permission.module'
 import { EnrollModule } from './routes/enroll/enroll.module'
 import { FollowModule } from './routes/follow/follow.module'
+import { ModuleModule } from './routes/module/module.module'
 
 @Module({
-  imports: [SharedModule, AuthModule, CourseModule, RoleModule, PermissionModule, EnrollModule, FollowModule],
+  imports: [SharedModule, AuthModule, CourseModule, RoleModule, PermissionModule, EnrollModule, FollowModule,ModuleModule],
   controllers: [],
   providers: [
     {
