@@ -30,23 +30,21 @@ export class AuthenticationGuard implements CanActivate {
     let error = new UnauthorizedException()
     if (authTypeValue.options.condition === ConditionGuard.OR) {
       for (const instance of guards) {
-        const canActivate = await Promise.resolve(instance.canActivate(context)).catch((err) => {
+        try {
+          const canActivate = await instance.canActivate(context)
+          if (canActivate) return true
+        } catch (err) {
           error = err
-          return false
-        })
-        if (canActivate) {
-          return true
         }
       }
       throw error
     } else {
       for (const instance of guards) {
-        const canActivate = await Promise.resolve(instance.canActivate(context)).catch((err) => {
-          error = err
-          return false
-        })
-        if (!canActivate) {
-          throw new UnauthorizedException()
+        try {
+          const canActivate = await instance.canActivate(context)
+          if (!canActivate) throw new UnauthorizedException()
+        } catch (err) {
+          throw err instanceof UnauthorizedException ? err : new UnauthorizedException()
         }
       }
       return true

@@ -5,6 +5,9 @@ export const PublicProfileSchema = z.object({
   username: z.string().nullable(),
   fullname: z.string(),
   avatar: z.string().nullable(),
+  email: z.string().nullable(),       
+  phoneNumber: z.string().nullable(), 
+  status: z.string().optional(),      
   dateOfBirth: z.date().nullable().optional(),
   createdAt: z.date(),
 

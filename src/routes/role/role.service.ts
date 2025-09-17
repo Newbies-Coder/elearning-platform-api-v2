@@ -144,6 +144,9 @@ export class RoleService {
       const existingRole = await this.roleRepository.findRoleById(data.roleId)
       if (!existingRole) throw RoleNotFoundException
       if (existingRole.name === RoleName.Admin) throw CannotUpdateAdminException
+      if (id === updatedById) {
+        throw new ForbiddenException('Admins cannot change their own role')
+      }
 
       const updated = await this.roleRepository.setRolesForUser({ id, data, updatedById })
 

@@ -269,6 +269,8 @@ model Permission {
   deletedAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+
+  @@unique([method, path])
 }
 
 model Role {

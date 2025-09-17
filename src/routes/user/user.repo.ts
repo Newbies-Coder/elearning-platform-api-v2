@@ -1,7 +1,7 @@
-import { Injectable } from "@nestjs/common"
-import { PrismaService } from "src/shared/services/prisma.service"
-import { PublicProfileResType } from "./user.model"
-import { UserNotFoundException } from "./user.error"
+import { Injectable } from '@nestjs/common'
+import { PrismaService } from 'src/shared/services/prisma.service'
+import { PublicProfileResType } from './user.model'
+import { UserNotFoundException } from './user.error'
 
 @Injectable()
 export class UserRepository {
@@ -15,6 +15,9 @@ export class UserRepository {
         username: true,
         fullname: true,
         avatar: true,
+        email: true,
+        phoneNumber: true,
+        status: true,
         dateOfBirth: true,
         createdAt: true,
         role: { select: { id: true, name: true } },
@@ -35,6 +38,9 @@ export class UserRepository {
       username: user.username,
       fullname: user.fullname,
       avatar: user.avatar,
+      email: user?.email,
+      phoneNumber: user?.phoneNumber,
+      status: user?.status,
       dateOfBirth: user.dateOfBirth,
       createdAt: user.createdAt,
       role: user.role,

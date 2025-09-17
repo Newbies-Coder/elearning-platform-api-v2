@@ -13,7 +13,7 @@ export const AuthTypes = {
 
 export type AuthTypeType = (typeof AuthTypes)[keyof typeof AuthTypes]
 
-export const ConditionGuard = {
+export const ConditionGuard = { 
   AND: 'and',
   OR: 'or',
 } as const
