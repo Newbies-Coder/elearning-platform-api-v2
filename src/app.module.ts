@@ -16,9 +16,10 @@ import { AccessTokenGuard } from './shared/guards/access-token.guard'
 import { ApiKeyGuard } from './shared/guards/api-key.guard'
 import { SensitiveFieldInterceptor } from './interceptors/sensitive-field.interceptor'
 import { UserModule } from './routes/user/user.module'
+import { ModuleModule } from './routes/module/module.module'
 
 @Module({
-  imports: [SharedModule, AuthModule, CourseModule, RoleModule, PermissionModule, EnrollModule, FollowModule, UserModule],
+  imports: [SharedModule, AuthModule, CourseModule, RoleModule, PermissionModule, EnrollModule, FollowModule, ModuleModule, UserModule],
   controllers: [],
   providers: [
     AccessTokenGuard,

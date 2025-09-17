@@ -1,10 +1,21 @@
-import { Body, Delete, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post } from '@nestjs/common'
+import { Body, Delete, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Get, Query, Put } from '@nestjs/common'
 import { Controller } from '@nestjs/common'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { CourseService } from './course.service'
-import { CreateCourseDTO, CreateCourseResDTO, UpdateCourseDTO, UpdateCourseResDTO } from './dto/course.dto'
+import {
+  CourseBuilderResDTO,
+  CreateCourseDTO,
+  CreateCourseResDTO,
+  GetCourseResDTO,
+  ListCourseQueryDTO,
+  ListCourseResDTO,
+  UpdateCourseDTO,
+  UpdateCourseResDTO,
+  UpdateCourseStatusDTO,
+  UpdateCourseStatusResDTO,
+} from './dto/course.dto'
 import { CreateCourseResType, UpdateCourseResType } from './course.model'
-import { RequireSellerRole } from 'src/shared/decorator/role.decorator'
+import { RequireAdminRole, RequireSellerRole } from 'src/shared/decorator/role.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
@@ -83,5 +94,95 @@ export class CourseController {
     @ActiveUser('userId') userId: number,
   ): Promise<{ message: string }> {
     return this.courseService.restoreCourse(userId, id)
+  }
+
+  /**
+   * API endpoint to fetch detailed information of a specific course.
+   *
+   * - Requires user authentication via Bearer token or API Key (OR condition).
+   * - Access restricted to sellers only (`@RequireSellerRole` guard).
+   * - Returns detailed metadata of the course (title, description, price, status, etc).
+   * - The response is serialized using `GetCourseResDTO`.
+   *
+   * @param id - ID of the course to fetch (extracted from the URL parameter)
+   * @param userId - ID of the authenticated user fetching the course (injected via `@ActiveUser` decorator)
+   * @returns The course details
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @RequireSellerRole()
+  @Get(':id')
+  @ZodSerializerDto(GetCourseResDTO)
+  @HttpCode(HttpStatus.OK)
+  getCourseById(@Param('id', ParseIntPipe) id: number, @ActiveUser('userId') userId: number) {
+    return this.courseService.getCourseById(userId, id)
+  }
+
+  /**
+   * API endpoint to list courses with pagination and optional filters.
+   *
+   * - Requires user authentication via Bearer token or API Key (OR condition).
+   * - Access restricted to sellers only (`@RequireSellerRole` guard).
+   * - Supports query params: skip, take, status, categoryId.
+   * - Returns a paginated list of courses.
+   * - The response is serialized using `ListCourseResDTO`.
+   *
+   * @param userId - ID of the authenticated user (injected via `@ActiveUser` decorator)
+   * @param query - Query params for filtering and pagination (validated by `ListCourseQueryDTO`)
+   * @returns Paginated list of courses
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @RequireSellerRole()
+  @Get()
+  @ZodSerializerDto(ListCourseResDTO)
+  @HttpCode(HttpStatus.OK)
+  listCourses(@ActiveUser('userId') userId: number, @Query() query: ListCourseQueryDTO) {
+    return this.courseService.listCourses(userId, query)
+  }
+
+  /**
+   * API endpoint to retrieve builder metadata for a course.
+   *
+   * - Requires user authentication via Bearer token or API Key (OR condition).
+   * - Access restricted to sellers only (`@RequireSellerRole` guard).
+   * - Returns basic course info and counts of modules/lessons (not the full content).
+   * - The response is serialized using `CourseBuilderResDTO`.
+   *
+   * @param id - ID of the course to build (extracted from the URL parameter)
+   * @param userId - ID of the authenticated user (injected via `@ActiveUser` decorator)
+   * @returns Builder metadata including course info, moduleCount, lessonCount
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @RequireSellerRole()
+  @Get(':id/builder')
+  @ZodSerializerDto(CourseBuilderResDTO)
+  @HttpCode(HttpStatus.OK)
+  getCourseBuilder(@Param('id', ParseIntPipe) id: number, @ActiveUser('userId') userId: number) {
+    return this.courseService.getCourseBuilder(userId, id)
+  }
+
+  /**
+   * API endpoint to update the status of a course.
+   *
+   * - Requires user authentication via Bearer token or API Key (OR condition).
+   * - Access restricted to admins only (`@RequireAdminRole` guard).
+   * - Allows overriding course status manually (e.g., Approved, Rejected).
+   * - The response is serialized using `UpdateCourseStatusResDTO`.
+   *
+   * @param id - ID of the course to update status for (extracted from the URL parameter)
+   * @param userId - ID of the authenticated user performing the update (injected via `@ActiveUser` decorator)
+   * @param body - Payload containing the new course status (validated by `UpdateCourseStatusDTO`)
+   * @returns The updated course's ID, status, and updatedAt timestamp
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @RequireAdminRole()
+  @Patch(':id/status')
+  @ZodSerializerDto(UpdateCourseStatusResDTO)
+  @HttpCode(HttpStatus.OK)
+  updateCourseStatus(
+    @Param('id', ParseIntPipe) id: number,
+    @ActiveUser('userId') userId: number,
+    @Body() body: UpdateCourseStatusDTO,
+  ) {
+    return this.courseService.updateCourseStatus(userId, id, body)
   }
 }
