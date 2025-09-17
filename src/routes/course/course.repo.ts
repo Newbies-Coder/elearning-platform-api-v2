@@ -21,7 +21,6 @@ import {
   countLessons,
   countModules,
   diagnoseCourseFailure,
-  ensureCourseExists,
   formatCourse,
   getCourseRaw,
 } from 'src/shared/helper/course.helper'
@@ -30,6 +29,7 @@ import { CourseBasicInfo } from 'src/shared/@types/course.type'
 import { COURSE_BASIC_SELECT } from 'src/shared/constants/constants'
 import { COURSE_DETAIL_SELECT } from 'src/shared/constants/course-field.constant'
 import { toNumber } from 'src/shared/utils/decimal.util'
+import { CourseNotFoundOrForbiddenException } from 'src/shared/constants/course-error.constant'
 const idSelect = { id: true }
 @Injectable()
 export class CourseRepository {
@@ -280,7 +280,9 @@ export class CourseRepository {
     // get course raw and format price
     const course = await getCourseRaw(userId, courseId)
 
-    ensureCourseExists(course)
+    if (!course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
     return formatCourse(course)
   }
 
@@ -294,12 +296,12 @@ export class CourseRepository {
   async listCourses(userId: number, query: ListCourseQueryType): Promise<ListCourseResType> {
     await this.validateActorForCourseMutation(userId)
 
-    // filter for param (advanced search)
-    const where: Prisma.CourseWhereInput = {
+    // Build where dynamically for flexibility
+    const where = {
       createdById: userId,
       isDelete: false,
-      ...(query.status ? { status: query.status as CourseStatus } : {}), // spread operator
-      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.status && { status: query.status as CourseStatus }),
+      ...(query.categoryId && { categoryId: query.categoryId }),
     }
 
     const [courses, total] = await this.prismaService.$transaction([
@@ -340,20 +342,15 @@ export class CourseRepository {
   ): Promise<UpdateCourseStatusResType> {
     await this.validation.validateUserStatus(userId)
 
-    // update course
-    const updated = await this.prismaService.course.updateMany({
-      where: { id: courseId, createdById: userId, isDelete: false },
-      data: { status: body.status },
-    })
-
-    if (updated.count === 0) {
-      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    try {
+      return await this.prismaService.course.update({
+        where: { id: courseId, createdById: userId, isDelete: false },
+        data: { status: body.status },
+        select: { id: true, status: true, updatedAt: true },
+      })
+    } catch {
+      throw CourseNotFoundOrForbiddenException
     }
-
-    return this.prismaService.course.findUniqueOrThrow({
-      where: { id: courseId },
-      select: { id: true, status: true, updatedAt: true },
-    })
   }
 
   /**
@@ -371,7 +368,9 @@ export class CourseRepository {
     await this.validation.validateUserStatus(userId)
 
     const course = await getCourseRaw(userId, courseId)
-    ensureCourseExists(course)
+    if (!course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
 
     // count module and lesson
     const [moduleCount, lessonCount] = await this.prismaService.$transaction([

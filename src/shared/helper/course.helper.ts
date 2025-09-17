@@ -164,11 +164,4 @@ export function formatCourse(courseRaw: any) {
   }
 }
 
-/**
- * Ensure course exists
- */
-export function ensureCourseExists(course: any) {
-  if (!course) {
-    throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
-  }
-}
+

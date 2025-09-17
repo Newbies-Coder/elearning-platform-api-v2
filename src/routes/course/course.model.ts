@@ -2,8 +2,21 @@ import { CourseStatus } from '@prisma/client'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/models/pagination.model'
 import { z } from 'zod'
+
 const COURSE_ERR = ERROR_MESSAGE.VALIDATION.COURSE
+
+// Base schema
+const BaseIdSchema = z.object({
+  id: z.number(),
+})
+
+const BaseTimestampSchema = z.object({
+  createdAt: z.date(),
+  updatedAt: z.date(),
+})
+
 export const CourseStatusEnum = z.nativeEnum(CourseStatus)
+
 export const CreateCourseSchema = z
   .object({
     title: z
@@ -44,43 +57,38 @@ export const CreateCourseSchema = z
       .optional(),
 
     isFree: z.boolean({ invalid_type_error: COURSE_ERR.ISFREE_INVALID }).optional(),
-
     isFeatured: z.boolean({ invalid_type_error: COURSE_ERR.ISFEATURED_INVALID }).optional(),
-
     isPreorder: z.boolean({ invalid_type_error: COURSE_ERR.ISPREORDER_INVALID }).optional(),
 
     previewDescription: z.string({ invalid_type_error: COURSE_ERR.PREVIEW_DESCRIPTION_INVALID }).optional(),
   })
   .strict()
 
-export const CreateCourseResSchema = z.object({
-  id: z.number(),
+export const CreateCourseResSchema = BaseIdSchema.extend({
   status: z.string(),
 })
+
 export const UpdateCourseSchema = CreateCourseSchema.partial().strict()
 
-export const UpdateCourseResSchema = z.object({
-  id: z.number(),
+export const UpdateCourseResSchema = BaseIdSchema.extend({
   status: z.string(),
   updatedAt: z.date(),
 })
+
 // ADD: Response detail for a course
-export const GetCourseResSchema = z.object({
-  id: z.number(),
-  title: z.string(),
-  description: z.string().nullable().optional(),
-  thumbnail: z.string().url().nullable().optional(),
-  categoryId: z.number().nullable().optional(),
-  price: z.number(),
-  isFree: z.boolean(),
-  isFeatured: z.boolean(),
-  isPreorder: z.boolean(),
-  hasPreview: z.boolean(),
-  previewDescription: z.string().nullable().optional(),
-  status: CourseStatusEnum,
-  createdAt: z.date(),
-  updatedAt: z.date(),
-})
+export const GetCourseResSchema = BaseIdSchema.extend({
+  title: z.string().min(1).describe('Course title'),
+  description: z.string().nullable().optional().describe('Optional course description'),
+  thumbnail: z.string().url().nullable().optional().describe('Optional thumbnail URL'),
+  categoryId: z.number().int().positive().nullable().optional().describe('Optional category ID'),
+  price: z.number().min(0).describe('Course price (must be non-negative)'),
+  isFree: z.boolean().describe('Is the course free?'),
+  isFeatured: z.boolean().describe('Is the course featured?'),
+  isPreorder: z.boolean().describe('Is the course available for preorder?'),
+  hasPreview: z.boolean().describe('Does the course have a preview?'),
+  previewDescription: z.string().nullable().optional().describe('Optional preview description'),
+  status: CourseStatusEnum.describe('Course status enum'),
+}).merge(BaseTimestampSchema)
 
 // ADD: Query + Response for list
 export const ListCourseQuerySchema = PaginationQuerySchema.extend({
@@ -88,44 +96,42 @@ export const ListCourseQuerySchema = PaginationQuerySchema.extend({
   categoryId: z.coerce.number().int().positive().optional(),
 })
 
-export const ListCourseResSchema = PaginationResBaseSchema.extend({ // form Pagination Scema 
+export const ListCourseResSchema = PaginationResBaseSchema.extend({
   items: z.array(GetCourseResSchema),
 })
 
 // ADD: update status
 export const UpdateCourseStatusSchema = z.object({
-  status: CourseStatusEnum,
+  status: CourseStatusEnum.describe('New status to update'),
 })
-export const UpdateCourseStatusResSchema = z.object({
-  id: z.number(),
-  status: CourseStatusEnum,
-  updatedAt: z.date(),
+
+export const UpdateCourseStatusResSchema = BaseIdSchema.extend({
+  status: CourseStatusEnum.describe('Updated status'),
+  updatedAt: z.date().describe('Update timestamp'),
 })
 
 // ADD: Builder summary
-export const BuilderModuleSchema = z.object({
-  id: z.number(),
-  title: z.string(),
-  chapterOrder: z.number().int(),
+export const BuilderModuleSchema = BaseIdSchema.extend({
+  title: z.string().min(1).describe('Module title'),
+  chapterOrder: z.number().int().nonnegative().describe('Order of the chapter'),
 })
-export const BuilderLessonSchema = z.object({
-  id: z.number(),
-  title: z.string(),
-  videoUrl: z.string().nullable().optional(),
-  documentUrl: z.string().nullable().optional(),
-  lessonOrder: z.number().int(),
-  isPreviewable: z.boolean(),
-  chapterId: z.number(),
+
+export const BuilderLessonSchema = BaseIdSchema.extend({
+  title: z.string().min(1).describe('Lesson title'),
+  videoUrl: z.string().url().nullable().optional().describe('Optional video URL'),
+  documentUrl: z.string().url().nullable().optional().describe('Optional document URL'),
+  lessonOrder: z.number().int().nonnegative().describe('Order of the lesson'),
+  isPreviewable: z.boolean().describe('Can this lesson be previewed?'),
+  chapterId: z.number().int().positive().describe('Associated chapter ID'),
 })
+
 export const CourseBuilderResSchema = z.object({
-  course: GetCourseResSchema,
-  moduleCount: z.number(),
-  lessonCount: z.number(),
+  course: GetCourseResSchema.describe('Detailed course info'),
+  moduleCount: z.number().int().nonnegative().describe('Number of modules'),
+  lessonCount: z.number().int().nonnegative().describe('Number of lessons'),
 })
 
-
-
-
+// ==== Types ====
 export type CreateCourseType = z.infer<typeof CreateCourseSchema>
 export type CreateCourseResType = z.infer<typeof CreateCourseResSchema>
 export type UpdateCourseType = z.infer<typeof UpdateCourseSchema>

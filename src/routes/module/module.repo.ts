@@ -5,9 +5,19 @@ import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MODULE_MESSAGES } from 'src/shared/constants/module-message.constant'
 import { ValidationService } from 'src/shared/services/validation.service'
 import { MODULE_PUBLIC_SELECT } from 'src/shared/constants/module.select'
-import { CreateModuleResType, CreateModuleType, ListModulesResType, ModuleResType, UpdateModuleType } from './module.model'
+import {
+  CreateModuleResType,
+  CreateModuleType,
+  ListModulesResType,
+  ModuleResType,
+  UpdateModuleType,
+} from './module.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 import { Prisma } from '@prisma/client'
+import {
+  DuplicateTitlesException,
+  ModuleNotFoundOrForbiddenException,
+} from 'src/shared/constants/module-error.constant'
 
 @Injectable()
 export class ModuleRepository {
@@ -17,24 +27,33 @@ export class ModuleRepository {
   ) {}
 
   /**
-   * Ensures that the given course belongs to the user.
-   * - Validates that the user account is active.
-   * - Checks that the course exists, is not deleted, and was created by the user.
-   *
-   * @param userId - ID of the user performing the action
-   * @param courseId - ID of the course to check ownership for
-   * @throws BadRequestException if the course does not exist or is not owned by the user
+   * Generic method to assert ownership for course or module.
+   * @param userId - User ID
+   * @param entityId - Course or Module ID
+   * @param entityType - 'course' or 'module'
+   * @throws BadRequestException if not owned or not found
+   * @example
+   * await this.assertOwnership(1, 10, 'course'); // Checks course ownership
    */
-  private async assertCourseOwnedByUser(userId: number, courseId: number): Promise<void> {
+  private async assertOwnership(userId: number, entityId: number, entityType: 'course' | 'module'): Promise<void> {
     await this.validation.validateUserStatus(userId)
 
-    const course = await this.prisma.course.findFirst({
-      where: { id: courseId, createdById: userId, isDelete: false },
-      select: { id: true },
-    })
-
-    if (!course) {
-      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    if (entityType === 'course') {
+      const entity = await this.prisma.course.findFirst({
+        where: { id: entityId, createdById: userId, isDelete: false },
+        select: { id: true },
+      })
+      if (!entity) {
+        throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+      }
+    } else {
+      const entity = await this.prisma.module.findFirst({
+        where: { id: entityId, isDelete: false, course: { createdById: userId } },
+        select: { id: true },
+      })
+      if (!entity) {
+        throw new BadRequestException(MODULE_MESSAGES.NOT_FOUND_OR_FORBIDDEN)
+      }
     }
   }
 
@@ -55,19 +74,6 @@ export class ModuleRepository {
     return (last?.chapterOrder ?? 0) + 1
   }
 
-  private async assertModuleOwnedByUser(userId: number, moduleId: number): Promise<void> {
-    await this.validation.validateUserStatus(userId)
-
-    const module = await this.prisma.module.findFirst({
-      where: { id: moduleId, isDelete: false, course: { createdById: userId } },
-      select: { id: true },
-    })
-
-    if (!module) {
-      throw new BadRequestException(MODULE_MESSAGES.NOT_FOUND_OR_FORBIDDEN)
-    }
-  }
-
   /**
    * Creates a new module under a specific course.
    * - Validates course ownership.
@@ -81,7 +87,13 @@ export class ModuleRepository {
    */
   async createModules(userId: number, courseId: number, payloads: CreateModuleType[]): Promise<CreateModuleResType[]> {
     // 1. Ensure the course belongs to the user (ownership check)
-    await this.assertCourseOwnedByUser(userId, courseId)
+    await this.assertOwnership(userId, courseId, 'course')
+
+    // Check duplicate titles to avoid issues
+    const titles = payloads.map((p) => p.title)
+    if (new Set(titles).size !== titles.length) {
+      throw DuplicateTitlesException
+    }
 
     // 2. Get the next available chapter order for this course
     let nextOrder = await this.getNextChapterOrder(courseId)
@@ -100,21 +112,10 @@ export class ModuleRepository {
 
     // 4. Transaction: insert all records and query back inserted modules
     const createdModules = await this.prisma.$transaction(async (tx) => {
-      // Insert nhiều records
-      await tx.module.createMany({
-        data,
-        skipDuplicates: true,
-      })
-
-      //If titles are duplicated, it may return more than expected
-      const titles = data.map((d) => d.title)
-
+      // Insert many records
+      await tx.module.createMany({ data })
       return tx.module.findMany({
-        where: {
-          courseId,
-          createdById: userId,
-          title: { in: titles },
-        },
+        where: { courseId, title: { in: titles } },
         select: MODULE_PUBLIC_SELECT,
         orderBy: { chapterOrder: 'asc' },
       })
@@ -133,7 +134,7 @@ export class ModuleRepository {
    * @throws BadRequestException if the module does not exist or is not owned by the user
    */
   async updateModule(userId: number, moduleId: number, payload: UpdateModuleType): Promise<ModuleResType> {
-    await this.assertModuleOwnedByUser(userId, moduleId)
+    await this.assertOwnership(userId, moduleId, 'module')
 
     return this.prisma.module.update({
       where: { id: moduleId },
@@ -154,13 +155,13 @@ export class ModuleRepository {
    * @throws BadRequestException if the module does not exist or is not owned by the user
    */
   async softDeleteModule(userId: number, moduleId: number): Promise<{ message: string }> {
-    await this.assertModuleOwnedByUser(userId, moduleId)
+    await this.assertOwnership(userId, moduleId, 'module')
 
-    await this.prisma.module.update({
-      where: { id: moduleId },
-      data: { isDelete: true, deletedAt: new Date(), updatedById: userId },
+    const updated = await this.prisma.module.update({
+      where: { id: moduleId }, // Assume assert already checked existence
+      data: { isDelete: false, deletedAt: null, updatedById: userId },
     })
-
+    if (!updated) throw ModuleNotFoundOrForbiddenException
     return { message: MODULE_MESSAGES.DELETED }
   }
   /**
@@ -196,12 +197,8 @@ export class ModuleRepository {
    * @returns A list of modules belonging to the course
    * @throws BadRequestException if the course does not exist or is not owned by the user
    */
-  async listModules(
-    userId: number,
-    courseId: number,
-    query: PaginationQueryType,
-  ):  Promise<ListModulesResType> {
-    await this.assertCourseOwnedByUser(userId, courseId)
+  async listModules(userId: number, courseId: number, query: PaginationQueryType): Promise<ListModulesResType> {
+    await this.assertOwnership(userId, courseId, 'course')
 
     const where: Prisma.ModuleWhereInput = { courseId, isDelete: false }
 
