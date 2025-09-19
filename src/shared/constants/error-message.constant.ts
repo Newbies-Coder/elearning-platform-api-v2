@@ -77,5 +77,24 @@ export const ERROR_MESSAGE = {
       DESCRIPTION_INVALID: 'Module description must be a string',
       CHAPTER_ORDER_INVALID: 'Chapter order must be a non-negative integer',
     },
+    LESSON: {
+      MODULE_ID_REQUIRED: 'Module ID is required',
+      MODULE_ID_INVALID: 'Module ID must be a valid integer',
+
+      TITLE_REQUIRED: 'Lesson title is required',
+      TITLE_INVALID: 'Lesson title must be a string',
+      TITLE_EMPTY: 'Lesson title cannot be empty',
+      TITLE_MAX: 'Lesson title must not exceed 255 characters',
+
+      VIDEO_URL_INVALID: 'Video URL must be a string',
+      VIDEO_URL_FORMAT: 'Video URL must be a valid URL',
+
+      DOCUMENT_URL_INVALID: 'Document URL must be a string',
+      DOCUMENT_URL_FORMAT: 'Document URL must be a valid URL',
+
+      LESSON_ORDER_INVALID: 'Lesson order must be a non-negative integer',
+
+      IS_PREVIEWABLE_INVALID: 'Previewable flag must be a boolean',
+    },
   },
 }

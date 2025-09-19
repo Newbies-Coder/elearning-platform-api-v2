@@ -1,0 +1,63 @@
+import { z } from 'zod'
+import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/models/pagination.model'
+
+const LESSON_ERR = ERROR_MESSAGE.VALIDATION.LESSON
+
+export const CreateLessonSchema = z.object({
+  title: z
+    .string({
+      required_error: LESSON_ERR.TITLE_REQUIRED,
+      invalid_type_error: LESSON_ERR.TITLE_INVALID,
+    })
+    .min(1, { message: LESSON_ERR.TITLE_EMPTY })
+    .max(255, { message: LESSON_ERR.TITLE_MAX }),
+
+  videoUrl: z
+    .string({ invalid_type_error: LESSON_ERR.VIDEO_URL_INVALID })
+    .url({ message: LESSON_ERR.VIDEO_URL_FORMAT })
+    .nullable()
+    .optional(),
+
+  documentUrl: z
+    .string({ invalid_type_error: LESSON_ERR.DOCUMENT_URL_INVALID })
+    .url({ message: LESSON_ERR.DOCUMENT_URL_FORMAT })
+    .nullable()
+    .optional(),
+
+  lessonOrder: z.coerce
+    .number({ invalid_type_error: LESSON_ERR.LESSON_ORDER_INVALID })
+    .int()
+    .nonnegative()
+    .optional(),
+
+  isPreviewable: z.boolean({ invalid_type_error: LESSON_ERR.IS_PREVIEWABLE_INVALID }).optional(),
+}).strict()
+
+export const CreateLessonResSchema = z.object({
+  id: z.number(),
+  chapterId: z.number(),
+  title: z.string(),
+  videoUrl: z.string().nullable(),
+  documentUrl: z.string().nullable(),
+  lessonOrder: z.number(),
+  isPreviewable: z.boolean(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+})
+
+export const UpdateLessonSchema = CreateLessonSchema.partial().strict()
+export const UpdateLessonResSchema = CreateLessonResSchema
+
+export const ListLessonsResSchema = PaginationResBaseSchema.extend({
+  items: z.array(CreateLessonResSchema),
+})
+
+export const ListLessonsQuerySchema = PaginationQuerySchema
+
+export type CreateLessonType = z.infer<typeof CreateLessonSchema>
+export type CreateLessonResType = z.infer<typeof CreateLessonResSchema>
+export type UpdateLessonType = z.infer<typeof UpdateLessonSchema>
+export type UpdateLessonResType = z.infer<typeof UpdateLessonResSchema>
+export type LessonResType = z.infer<typeof CreateLessonResSchema>
+export type ListLessonsResType = z.infer<typeof ListLessonsResSchema>
