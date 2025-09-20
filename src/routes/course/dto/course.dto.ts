@@ -1,8 +1,13 @@
 import { createZodDto } from 'nestjs-zod'
-import { CreateCourseSchema, CreateCourseResSchema, UpdateCourseSchema, UpdateCourseResSchema } from '../course.model'
+import { CreateCourseSchema, CreateCourseResSchema, UpdateCourseSchema, UpdateCourseResSchema, GetCourseResSchema, ListCourseQuerySchema, ListCourseResSchema, UpdateCourseStatusSchema, UpdateCourseStatusResSchema, CourseBuilderResSchema } from '../course.model'
 
 export class CreateCourseDTO extends createZodDto(CreateCourseSchema) {}
 export class CreateCourseResDTO extends createZodDto(CreateCourseResSchema) {}
 export class UpdateCourseDTO extends createZodDto(UpdateCourseSchema) {}
 export class UpdateCourseResDTO extends createZodDto(UpdateCourseResSchema) {}
-
+export class GetCourseResDTO extends createZodDto(GetCourseResSchema) {}
+export class ListCourseQueryDTO extends createZodDto(ListCourseQuerySchema) {}
+export class ListCourseResDTO extends createZodDto(ListCourseResSchema) {}
+export class UpdateCourseStatusDTO extends createZodDto(UpdateCourseStatusSchema) {}
+export class UpdateCourseStatusResDTO extends createZodDto(UpdateCourseStatusResSchema) {}
+export class CourseBuilderResDTO extends createZodDto(CourseBuilderResSchema) {}

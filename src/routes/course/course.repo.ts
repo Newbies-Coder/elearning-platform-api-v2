@@ -1,13 +1,35 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { CourseStatus, Prisma } from '@prisma/client'
-import { CreateCourseType, CreateCourseResType, UpdateCourseType, UpdateCourseResType } from './course.model'
+import {
+  CreateCourseType,
+  CreateCourseResType,
+  UpdateCourseType,
+  UpdateCourseResType,
+  GetCourseResType,
+  UpdateCourseStatusResType,
+  UpdateCourseStatusType,
+  ListCourseQueryType,
+  ListCourseResType,
+  CourseBuilderResType,
+} from './course.model'
 import { ID_SELECT } from 'src/shared/constants/auth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
-import { buildCourseData, buildUpdateCourseData, diagnoseCourseFailure } from 'src/shared/helper/course.helper'
+import {
+  buildCourseData,
+  buildUpdateCourseData,
+  countLessons,
+  countModules,
+  diagnoseCourseFailure,
+  formatCourse,
+  getCourseRaw,
+} from 'src/shared/helper/course.helper'
 import { ValidationService } from 'src/shared/services/validation.service'
 import { CourseBasicInfo } from 'src/shared/@types/course.type'
 import { COURSE_BASIC_SELECT } from 'src/shared/constants/constants'
+import { COURSE_DETAIL_SELECT } from 'src/shared/constants/course-field.constant'
+import { toNumber } from 'src/shared/utils/decimal.util'
+import { CourseNotFoundOrForbiddenException } from 'src/shared/constants/course-error.constant'
 const idSelect = { id: true }
 @Injectable()
 export class CourseRepository {
@@ -240,5 +262,126 @@ export class CourseRepository {
         select: COURSE_BASIC_SELECT,
       })
     })
+  }
+
+  /**
+   * Retrieves detailed information for a specific course owned by the user.
+   *
+   * @param userId - ID of the authenticated user
+   * @param courseId - ID of the course to fetch
+   * @returns The course details including metadata (price converted to number)
+   *
+   * @throws BadRequestException - If the course is not found or not owned by the user
+   */
+  async getCourseDetail(userId: number, courseId: number): Promise<GetCourseResType> {
+    // Ensure user is active & allowed to mutate course
+    await this.validateActorForCourseMutation(userId)
+
+    // get course raw and format price
+    const course = await getCourseRaw(userId, courseId)
+
+    if (!course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
+    return formatCourse(course)
+  }
+
+  /**
+   * Retrieves a paginated list of courses owned by the user.
+   *
+   * @param userId - ID of the authenticated user
+   * @param query - Pagination and filter query params (status, categoryId, skip, take)
+   * @returns Paginated list of courses with metadata (items, total, skip, take)
+   */
+  async listCourses(userId: number, query: ListCourseQueryType): Promise<ListCourseResType> {
+    await this.validateActorForCourseMutation(userId)
+
+    // Build where dynamically for flexibility
+    const where = {
+      createdById: userId,
+      isDelete: false,
+      ...(query.status && { status: query.status as CourseStatus }),
+      ...(query.categoryId && { categoryId: query.categoryId }),
+    }
+
+    const [courses, total] = await this.prismaService.$transaction([
+      this.prismaService.course.findMany({
+        where,
+        select: COURSE_DETAIL_SELECT,
+        orderBy: { createdAt: 'desc' },
+        skip: query.skip,
+        take: query.take,
+      }),
+      this.prismaService.course.count({ where }),
+    ])
+
+    return {
+      items: courses.map(formatCourse), // format for each element
+      total,
+      skip: query.skip,
+      take: query.take,
+    }
+  }
+
+  /**
+   * Updates the status of a course owned by the user.
+   * - Typically used by admin to override course status.
+   * - Seller should use publishCourse for publishing validation.
+   *
+   * @param userId - ID of the authenticated user
+   * @param courseId - ID of the course to update
+   * @param body - Payload containing the new status
+   * @returns The updated course's ID, status, and updatedAt timestamp
+   *
+   * @throws BadRequestException - If the course is not found or not owned by the user
+   */
+  async updateCourseStatus(
+    userId: number,
+    courseId: number,
+    body: UpdateCourseStatusType,
+  ): Promise<UpdateCourseStatusResType> {
+    await this.validation.validateUserStatus(userId)
+
+    try {
+      return await this.prismaService.course.update({
+        where: { id: courseId, createdById: userId, isDelete: false },
+        data: { status: body.status },
+        select: { id: true, status: true, updatedAt: true },
+      })
+    } catch {
+      throw CourseNotFoundOrForbiddenException
+    }
+  }
+
+  /**
+   * Retrieves builder metadata for a course.
+   * - Returns only course basic info, moduleCount, and lessonCount.
+   * - Does not include actual modules or lessons (handled separately).
+   *
+   * @param userId - ID of the authenticated user
+   * @param courseId - ID of the course
+   * @returns An object containing course info, moduleCount, and lessonCount
+   *
+   * @throws BadRequestException - If the course is not found or not owned by the user
+   */
+  async getCourseBuilder(userId: number, courseId: number): Promise<CourseBuilderResType> {
+    await this.validation.validateUserStatus(userId)
+
+    const course = await getCourseRaw(userId, courseId)
+    if (!course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
+
+    // count module and lesson
+    const [moduleCount, lessonCount] = await this.prismaService.$transaction([
+      countModules(courseId),
+      countLessons(courseId),
+    ])
+
+    return {
+      course: formatCourse(course),
+      moduleCount,
+      lessonCount,
+    }
   }
 }

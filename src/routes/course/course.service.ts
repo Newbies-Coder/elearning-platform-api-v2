@@ -1,9 +1,19 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { CourseRepository } from './course.repo'
-import { CreateCourseType, CreateCourseResType, UpdateCourseType, UpdateCourseResType } from './course.model'
+import {
+  CreateCourseType,
+  CreateCourseResType,
+  UpdateCourseType,
+  UpdateCourseResType,
+  GetCourseResType,
+  ListCourseQueryType,
+  ListCourseResType,
+  CourseBuilderResType,
+  UpdateCourseStatusType,
+  UpdateCourseStatusResType,
+} from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MESSAGES } from 'src/shared/constants/succes-message.constant'
-import { CourseAlreadyDeletedException, CourseNotDeletedException } from 'src/shared/constants/course-error.constant'
 @Injectable()
 export class CourseService {
   constructor(private readonly courseRepository: CourseRepository) {}
@@ -87,4 +97,65 @@ export class CourseService {
     await this.courseRepository.restoreCourse(courseId, userId)
     return { message: MESSAGES.COURSE.RESTORED }
   }
+
+   /**
+   * Retrieves detailed information for a specific course.
+   *
+   * @param userId - ID of the authenticated user
+   * @param courseId - ID of the course to fetch
+   * @returns The course details object
+   *
+   * @throws BadRequestException - If the course is not found or not owned by the user
+   */
+  async getCourseById(userId: number, courseId: number): Promise<GetCourseResType> {
+    return this.courseRepository.getCourseDetail(userId, courseId)
+  }
+
+   /**
+   * Retrieves a paginated list of courses owned by the user.
+   *
+   * @param userId - ID of the authenticated user
+   * @param query - Pagination and filter query params (status, category, skip, take)
+   * @returns A paginated list of courses including metadata (total, skip, take)
+   */
+  async listCourses(userId: number, query: ListCourseQueryType): Promise<ListCourseResType> {
+    return this.courseRepository.listCourses(userId, query)
+  }
+
+    /**
+   * Retrieves course metadata for builder view.
+   * - Does not return full modules or lessons
+   * - Includes moduleCount and lessonCount only
+   *
+   * @param userId - ID of the authenticated user
+   * @param courseId - ID of the course
+   * @returns Builder response including course info and counts
+   *
+   * @throws BadRequestException - If the course is not found or not owned by the user
+   */
+  async getCourseBuilder(userId: number, courseId: number): Promise<CourseBuilderResType> {
+    return this.courseRepository.getCourseBuilder(userId, courseId)
+  }
+
+    /**
+   * Updates the status of a course owned by ADMIN.
+   * - Typically used by admin to override status
+   * - Seller should use `publishCourse` instead
+   *
+   * @param userId - ID of the authenticated user
+   * @param courseId - ID of the course to update
+   * @param body - Payload containing the new status
+   * @returns The updated course ID, status, and updatedAt timestamp
+   *
+   * @throws BadRequestException - If the course is not found or not owned by the user
+   */
+  async updateCourseStatus(
+    userId: number,
+    courseId: number,
+    body: UpdateCourseStatusType,
+  ): Promise<UpdateCourseStatusResType> {
+    return this.courseRepository.updateCourseStatus(userId, courseId, body)
+  }
+
+
 }

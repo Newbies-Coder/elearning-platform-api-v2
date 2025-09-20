@@ -17,6 +17,7 @@ import { ApiKeyGuard } from './shared/guards/api-key.guard'
 import { SensitiveFieldInterceptor } from './interceptors/sensitive-field.interceptor'
 import { UserModule } from './routes/user/user.module'
 import { ConfigModule } from '@nestjs/config'
+import { ModuleModule } from './routes/module/module.module'
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ConfigModule } from '@nestjs/config'
     EnrollModule,
     FollowModule,
     UserModule,
+    ModuleModule,
     ConfigModule.forRoot({
       isGlobal: true, 
       envFilePath: '.env', 

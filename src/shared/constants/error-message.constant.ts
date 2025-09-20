@@ -67,5 +67,15 @@ export const ERROR_MESSAGE = {
     CATEGORY: {
       NOT_FOUND: 'Category not found',
     },
+    MODULE: {
+      COURSE_ID_REQUIRED: 'Course ID is required',
+      COURSE_ID_INVALID: 'Course ID must be a valid integer',
+      TITLE_REQUIRED: 'Module title is required',
+      TITLE_INVALID: 'Module title must be a string',
+      TITLE_EMPTY: 'Module title cannot be empty',
+      TITLE_MAX: 'Module title must not exceed 255 characters',
+      DESCRIPTION_INVALID: 'Module description must be a string',
+      CHAPTER_ORDER_INVALID: 'Chapter order must be a non-negative integer',
+    },
   },
 }
