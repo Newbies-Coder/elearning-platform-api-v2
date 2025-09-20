@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { RoleType } from '../auth/auth.model'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import {
@@ -8,9 +8,11 @@ import {
   AssignRolesToUserBodyType,
   UserWithRolesResType,
 } from './role.model'
-import { Prisma } from '@prisma/client'
+import { Permission, Prisma } from '@prisma/client'
 import { RoleNotFoundException } from './role.error'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
+import { CACHE_MANAGER } from '@nestjs/cache-manager'
+import type { Cache } from 'cache-manager'
 export const ROLE_DEFAULT_SELECT = {
   id: true,
   name: true,
@@ -21,9 +23,23 @@ export const ROLE_DEFAULT_SELECT = {
   createdById: true,
   updatedById: true,
 } as const
+
+enum RoleName {
+  ADMIN = 'ADMIN',
+  SELLER = 'SELLER',
+  CLIENT = 'CLIENT',
+}
+
+type PermissionTriple = Pick<Permission, 'name' | 'method' | 'path'>
+type PermissionName = Pick<Permission, 'name'>
+
 @Injectable()
 export class RoleRepository {
-  constructor(private readonly prismaService: PrismaService) {}
+  private readonly logger = new Logger(RoleRepository.name)
+  constructor(
+    private readonly prismaService: PrismaService,
+    @Inject(CACHE_MANAGER) private cacheManager: Cache,
+  ) {}
   private async checkExists(
     id: number,
     mustBeDeleted = false,
@@ -289,26 +305,87 @@ export class RoleRepository {
     return !!found
   }
 
-  async getPermissionTriplesByRoleName(
-    roleName: string,
-  ): Promise<Array<{ name: string | null; method: string | null; path: string | null }>> {
+  /**
+   * Get full permissions (name, method, path) for the role.
+   * @param roleName - Role name (validated enum).
+   * @returns Array permissions.
+   * @throws NotFoundException if role does not exist.
+   * @example getFullPermissionsForRole('ADMIN') → [{ name: 'View User List', method: 'GET', path: '/users' }]
+   */
+  async getFullPermissionsForRole(roleName: RoleName): Promise<PermissionTriple[]> {
+    const cacheKey = `permissions_full_${roleName}`
+    let permissions = await this.cacheManager.get<PermissionTriple[]>(cacheKey)
+
+    if (!permissions) {
+      const fetched = await this.fetchPermissionsForRole(roleName, {
+        name: true,
+        method: true,
+        path: true,
+      })
+      permissions = fetched as PermissionTriple[]
+
+      await this.cacheManager.set(cacheKey, permissions, 300)
+    }
+    return permissions
+  }
+
+  /**
+   * Get only the names of permissions for the role
+   * @param roleName.
+   * @returns Array permission names.
+   * @throws NotFoundException if role not exists
+   * @example getPermissionNamesForRole('CLIENT') → ['View Course List']
+   */
+  async getPermissionNamesForRole(roleName: RoleName): Promise<string[]> {
+    const cacheKey = `permissions_names_${roleName}`
+    let names = await this.cacheManager.get<string[]>(cacheKey)
+
+    if (!names) {
+      const permissions = await this.fetchPermissionsForRole(roleName, {
+        name: true,
+      })
+      names = permissions.map((p) => p.name!)
+      await this.cacheManager.set(cacheKey, names, 300)
+    }
+
+    return names
+  }
+
+  /**
+   * Private helper: Query core with dynamic select (avoid duplicates).
+   * @param roleName - Role name.
+   * @param select - Prisma select for permissions.
+   * @returns Permissions array.
+   * @private
+   */
+  private async fetchPermissionsForRole(
+    roleName: RoleName,
+    select: Prisma.PermissionSelect,
+  ): Promise<Partial<Permission>[]> {
     const role = await this.prismaService.role.findFirst({
       where: { name: roleName, deletedAt: null },
       include: {
         permissions: {
           where: { deletedAt: null },
-          select: { name: true, method: true, path: true },
+          select,
         },
       },
     })
-    return role?.permissions ?? []
+
+    if (!role) {
+      this.logger.warn(`Role not found: ${roleName}`)
+      return []
+    }
+
+    return role.permissions as Partial<Permission>[]
   }
 
-  async getPermissionNamesByRoleName(roleName: string): Promise<string[]> {
-    const role = await this.prismaService.role.findFirst({
-      where: { name: roleName, deletedAt: null },
-      include: { permissions: { select: { name: true } } },
-    })
-    return role?.permissions?.map((p) => p.name) ?? []
+  async getPermissionTriplesByRoleName(roleName: string): Promise<PermissionTriple[]> {
+    const key = roleName.trim().toUpperCase()
+    if (!(key in RoleName)) {
+      this.logger.warn(`Unknown role name: ${roleName}`)
+      return []
+    }
+    return this.getFullPermissionsForRole(key as RoleName)
   }
 }

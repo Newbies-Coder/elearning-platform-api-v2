@@ -2,24 +2,27 @@ import { Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { PublicProfileResType } from './user.model'
 import { UserNotFoundException } from './user.error'
+import { PUBLIC_PROFILE_FIELDS, PublicField } from 'src/shared/constants/user.constant'
 
 @Injectable()
 export class UserRepository {
   constructor(private readonly prismaService: PrismaService) {}
 
+  /**
+   * Get select fields from config
+   * @private
+   */
+  private getPublicSelectFields(): readonly PublicField[] {
+    return PUBLIC_PROFILE_FIELDS
+  }
+
   async findPublicProfile(userId: number): Promise<PublicProfileResType | null> {
+    const selectFields = this.getPublicSelectFields()
+
     const user = await this.prismaService.user.findUnique({
       where: { id: userId, deletedAt: null },
       select: {
-        id: true,
-        username: true,
-        fullname: true,
-        avatar: true,
-        email: true,
-        phoneNumber: true,
-        status: true,
-        dateOfBirth: true,
-        createdAt: true,
+        ...Object.fromEntries(selectFields.map((field) => [field, true])),
         role: { select: { id: true, name: true } },
         _count: {
           select: {
@@ -31,24 +34,6 @@ export class UserRepository {
       },
     })
 
-    if (!user) throw UserNotFoundException
-
-    return {
-      id: user.id,
-      username: user.username,
-      fullname: user.fullname,
-      avatar: user.avatar,
-      email: user?.email,
-      phoneNumber: user?.phoneNumber,
-      status: user?.status,
-      dateOfBirth: user.dateOfBirth,
-      createdAt: user.createdAt,
-      role: user.role,
-      stats: {
-        totalFollowers: user._count.userFollower,
-        totalCourses: user._count.userEnrollment,
-        totalCertificates: user._count.userCertificate,
-      },
-    }
+    return user as PublicProfileResType | null
   }
 }

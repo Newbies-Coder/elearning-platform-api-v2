@@ -232,16 +232,41 @@ export class RoleService {
   }
 
   async getPermissionsByRole(roleName: string): Promise<string[]> {
-    const triples = await this.roleRepository.getPermissionTriplesByRoleName(roleName.trim())
+    const cleanRoleName = this.normalizeString(roleName, { toLowerCase: true, trim: true })
+    const triples = await this.roleRepository.getPermissionTriplesByRoleName(cleanRoleName)
 
-    const norm = (s?: string | null) => (typeof s === 'string' ? s.toLowerCase().trim() : '')
-
-    const names = triples.map((t) => norm(t.name)).filter(Boolean)
+    const names = triples.map((t) => this.normalizeString(t.name, { toLowerCase: true, trim: true })).filter(Boolean)
 
     const routeKeys = triples
-      .map((t) => `${norm(t.method)} ${norm(t.path)}`.trim())
+      .map((t) =>
+        `${this.normalizeString(t.method, { toLowerCase: true, trim: true })} ${this.normalizeString(t.path, {
+          toLowerCase: true,
+          trim: true,
+        })}`.trim(),
+      )
       .filter((k) => k.length > 1 && !k.startsWith(' '))
 
     return Array.from(new Set([...names, ...routeKeys]))
+  }
+
+  /**
+   * Normalize string: trim, lowerCase nếu config, handle null/undefined.
+   * @param str - Input string.
+   * @param options - Norm options.
+   * @returns Normalized string hoặc '' nếu invalid.
+   * @private
+   */
+  private normalizeString(str: string | null | undefined, options: { toLowerCase: boolean; trim: boolean }): string {
+    if (typeof str !== 'string' || !str) {
+      return ''
+    }
+    let normalized = str
+    if (options.trim) {
+      normalized = normalized.trim()
+    }
+    if (options.toLowerCase) {
+      normalized = normalized.toLowerCase()
+    }
+    return normalized
   }
 }

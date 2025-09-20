@@ -5,9 +5,9 @@ export const PublicProfileSchema = z.object({
   username: z.string().nullable(),
   fullname: z.string(),
   avatar: z.string().nullable(),
-  email: z.string().nullable(),       
-  phoneNumber: z.string().nullable(), 
-  status: z.string().optional(),      
+  email: z.string().nullable(),
+  phoneNumber: z.string().nullable(),
+  status: z.string().optional(),
   dateOfBirth: z.date().nullable().optional(),
   createdAt: z.date(),
 
@@ -16,10 +16,10 @@ export const PublicProfileSchema = z.object({
     name: z.string(),
   }),
 
-  stats: z.object({
-    totalFollowers: z.number(),
-    totalCourses: z.number(),
-    totalCertificates: z.number(),
+  _count: z.object({
+    userFollower: z.number(),
+    userEnrollment: z.number(),
+    userCertificate: z.number(),
   }),
 })
 

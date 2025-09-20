@@ -3,9 +3,8 @@ import { NestFactory } from '@nestjs/core'
 import { AppModule } from 'src/app.module'
 import { DiscoveryService, MetadataScanner, DiscoveryModule } from '@nestjs/core'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { RoleName } from 'src/shared/constants/role.constant'
-import { HTTPMethod } from '@prisma/client'
 import { Module } from '@nestjs/common'
+import path from 'path'
 
 @Module({
   imports: [AppModule, DiscoveryModule],
@@ -13,28 +12,77 @@ import { Module } from '@nestjs/common'
 })
 class ScriptModule {}
 
+enum HTTPMethod {
+  GET = 'GET',
+  POST = 'POST',
+  PUT = 'PUT',
+  PATCH = 'PATCH',
+  DELETE = 'DELETE',
+  OPTIONS = 'OPTIONS',
+  HEAD = 'HEAD',
+}
+
+enum RoleName {
+  Admin = 'Admin',
+  Seller = 'Seller',
+  Client = 'Client',
+}
+
+interface Permission {
+  id?: number
+  name: string
+  method: HTTPMethod
+  path: string
+  description: string
+  deletedAt?: Date | null
+}
+
+const CONFIG = {
+  apiPrefix: process.env.APP_API_PREFIX || '/api/v1',
+  cacheFile: path.join(__dirname, 'permissions-cache.json'),
+  batchSize: 50,
+  clientPathPatterns: [
+    '/course',
+    '/category',
+    '/lesson',
+    '/profile',
+    '/teachers/:id/followers',
+    '/teachers/:id/following',
+  ],
+  sellerPathPatterns: ['/course', '/module', '/lesson', '/enroll', '/teachers'],
+  sellerMethods: [HTTPMethod.POST, HTTPMethod.PUT, HTTPMethod.PATCH, HTTPMethod.DELETE],
+}
+
+const PERMISSION_TEMPLATES = new Map<HTTPMethod, (resource: string, isDetail: boolean) => string>([
+  [HTTPMethod.GET, (resource, isDetail) => (isDetail ? `View ${resource} Detail` : `View ${resource} List`)],
+  [HTTPMethod.POST, (resource) => `Create ${resource}`],
+  [HTTPMethod.PUT, (resource) => `Update ${resource}`],
+  [HTTPMethod.PATCH, (resource) => `Update ${resource}`],
+  [HTTPMethod.DELETE, (resource) => `Delete ${resource}`],
+])
+
+/**
+ * Utility to capitalize the first string.
+ * @param str - String to capitalize.
+ * @returns The capitalized string.
+ */
 function capitalize(str: string) {
   return str.charAt(0).toUpperCase() + str.slice(1)
 }
 
-function getPermissionName(method: string, fullPath: string): string {
+/**
+ * Get permission name based on method and path.
+ * @param method - HTTP method.
+ * @param fullPath - Full route path.
+ * @returns Permission name.
+ */
+function getPermissionName(method: HTTPMethod, fullPath: string): string {
   const parts = fullPath.split('/').filter(Boolean)
   const resource = capitalize(parts.filter((p) => !p.startsWith(':')).pop() || '')
   const isDetail = parts.some((p) => p.startsWith(':'))
 
-  switch (method) {
-    case 'GET':
-      return isDetail ? `View ${resource} Detail` : `View ${resource} List`
-    case 'POST':
-      return `Create ${resource}`
-    case 'PATCH':
-    case 'PUT':
-      return `Update ${resource}`
-    case 'DELETE':
-      return `Delete ${resource}`
-    default:
-      return `${method} ${resource}`
-  }
+  const template = PERMISSION_TEMPLATES.get(method) || ((r: string) => `${method} ${r}`)
+  return template(resource, isDetail)
 }
 
 async function bootstrap() {
@@ -64,7 +112,7 @@ async function bootstrap() {
       const routePath: string = Reflect.getMetadata('path', methodRef)
       const requestMethod: number = Reflect.getMetadata('method', methodRef)
       if (routePath && requestMethod !== undefined) {
-        const methodStr = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'][requestMethod]
+        const methodStr = Object.values(HTTPMethod)[requestMethod] as HTTPMethod
         const fullPath = `${apiPrefix}/${[basePath, routePath].filter(Boolean).join('/')}`.replace(/\/+/g, '/')
 
         permissions.push({
@@ -88,7 +136,9 @@ async function bootstrap() {
   const toDelete = permissionsInDb.filter((p) => !routeMap.has(`${p.method}-${p.path}`))
   const toAdd = permissions.filter((r) => !permissionMap.has(`${r.method}-${r.path}`))
   const toUpdate = permissions.filter((r) =>
-    permissionsInDb.some((p) => p.method === r.method && p.path === r.path && (p.name !== r.name || p.description !== r.description)),
+    permissionsInDb.some(
+      (p) => p.method === r.method && p.path === r.path && (p.name !== r.name || p.description !== r.description),
+    ),
   )
 
   console.log(`Xoá ${toDelete.length} permissions`)
@@ -117,13 +167,14 @@ async function bootstrap() {
   const clientPermissions = allPermissions.filter(
     (p) =>
       p.method === 'GET' &&
-      (/(course|category|lesson)/.test(p.path) || /teachers\/.*\/(followers|following)/.test(p.path) || /profile/.test(p.path)),
+      (/(course|category|lesson)/.test(p.path) ||
+        /teachers\/.*\/(followers|following)/.test(p.path) ||
+        /profile/.test(p.path)),
   )
 
   const sellerPermissions = allPermissions.filter(
     (p) =>
-      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(p.method) &&
-      /(course|module|lesson|enroll|teachers)/.test(p.path),
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(p.method) && /(course|module|lesson|enroll|teachers)/.test(p.path),
   )
 
   const sellerPlusClient = [...new Set([...sellerPermissions.map((p) => p.id), ...clientPermissions.map((p) => p.id)])]

@@ -16,9 +16,23 @@ import { AccessTokenGuard } from './shared/guards/access-token.guard'
 import { ApiKeyGuard } from './shared/guards/api-key.guard'
 import { SensitiveFieldInterceptor } from './interceptors/sensitive-field.interceptor'
 import { UserModule } from './routes/user/user.module'
+import { ConfigModule } from '@nestjs/config'
 
 @Module({
-  imports: [SharedModule, AuthModule, CourseModule, RoleModule, PermissionModule, EnrollModule, FollowModule, UserModule],
+  imports: [
+    SharedModule,
+    AuthModule,
+    CourseModule,
+    RoleModule,
+    PermissionModule,
+    EnrollModule,
+    FollowModule,
+    UserModule,
+    ConfigModule.forRoot({
+      isGlobal: true, 
+      envFilePath: '.env', 
+    }),
+  ],
   controllers: [],
   providers: [
     AccessTokenGuard,
