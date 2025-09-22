@@ -95,6 +95,8 @@ export const ERROR_MESSAGE = {
       LESSON_ORDER_INVALID: 'Lesson order must be a non-negative integer',
 
       IS_PREVIEWABLE_INVALID: 'Previewable flag must be a boolean',
+      EMPTY_ARRAY: 'title cant empty',
+      
     },
   },
 }

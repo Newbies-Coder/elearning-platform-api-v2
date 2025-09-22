@@ -25,6 +25,18 @@ export class LessonRepository {
     private readonly validation: ValidationService,
   ) {}
 
+  /**
+   * Ensures that the given user owns the target module or lesson.
+   *
+   * - For `module`: verifies the module exists, not deleted, and belongs to the user’s course.
+   * - For `lesson`: verifies the lesson exists, not deleted, and belongs to a module owned by the user.
+   *
+   * @param userId - ID of the authenticated user
+   * @param entityId - Target entity ID (moduleId or lessonId)
+   * @param entityType - Type of entity to validate ownership for (`module` | `lesson`)
+   * @throws ModuleNotFoundOrForbiddenException if the user has no access to the module
+   * @throws LessonNotFoundOrForbiddenException if the user has no access to the lesson
+   */
   private async assertOwnership(userId: number, entityId: number, entityType: 'module' | 'lesson'): Promise<void> {
     await this.validation.validateUserStatus(userId)
 
@@ -58,6 +70,15 @@ export class LessonRepository {
     }
   }
 
+  /**
+   * Get the next lesson order number for a module.
+   *
+   * - Looks up the highest current `lessonOrder` in the module.
+   * - Returns that value + 1, or 1 if there are no lessons.
+   *
+   * @param moduleId - ID of the module
+   * @returns Next available lesson order (sequential)
+   */
   private async getNextLessonOrder(moduleId: number): Promise<number> {
     const last = await this.prisma.lesson.findFirst({
       where: { chapterId: moduleId, deletedAt: null },
@@ -67,6 +88,20 @@ export class LessonRepository {
     return (last?.lessonOrder ?? 0) + 1
   }
 
+  /**
+   * Create one or multiple lessons under a specific module.
+   *
+   * - Validates user ownership of the module.
+   * - Prevents duplicate lesson titles in the same batch.
+   * - Automatically calculates lesson order if not provided.
+   * - Uses transaction: create lessons → return them sorted by lesson order.
+   *
+   * @param userId - ID of the authenticated user
+   * @param moduleId - ID of the module
+   * @param payloads - Array of lesson creation payloads
+   * @returns Array of created lessons, typed as `CreateLessonResType[]`
+   * @throws DuplicateTitlesException if titles are duplicated in the request
+   */
   async createLessons(userId: number, moduleId: number, payloads: CreateLessonType[]): Promise<CreateLessonResType[]> {
     await this.assertOwnership(userId, moduleId, 'module')
 
@@ -75,6 +110,7 @@ export class LessonRepository {
 
     let nextOrder = await this.getNextLessonOrder(moduleId)
 
+    // Prepare data for bulk insertion
     const data = payloads.map((p) => {
       const order = p.lessonOrder ?? nextOrder++
       return {
@@ -88,18 +124,38 @@ export class LessonRepository {
       }
     })
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      await tx.lesson.createMany({ data })
-      return tx.lesson.findMany({
-        where: { chapterId: moduleId, title: { in: titles } },
-        select: LESSON_PUBLIC_SELECT,
-        orderBy: { lessonOrder: 'asc' },
+    // Transaction ensures all lessons are created atomically
+    try {
+      // Transaction to ensure atomic create
+      const created = await this.prisma.$transaction(async (tx) => {
+        await tx.lesson.createMany({ data })
+        return tx.lesson.findMany({
+          where: { chapterId: moduleId, title: { in: titles } },
+          select: LESSON_PUBLIC_SELECT,
+          orderBy: { lessonOrder: 'asc' },
+        })
       })
-    })
-
-    return created
+      return created
+    } catch (err: any) {
+      //  Catch Prisma unique constraint error (duplicate title in DB)
+      if (err.code === 'P2002') {
+        throw DuplicateTitlesException
+      }
+      throw err
+    }
   }
 
+  /**
+   * Update an existing lesson.
+   *
+   * - Validates ownership of the lesson.
+   * - Updates lesson data and sets `updatedById`.
+   *
+   * @param userId - ID of the authenticated user
+   * @param lessonId - ID of the lesson to update
+   * @param payload - Lesson update payload
+   * @returns Updated lesson, typed as `LessonResType`
+   */
   async updateLesson(userId: number, lessonId: number, payload: UpdateLessonType): Promise<LessonResType> {
     await this.assertOwnership(userId, lessonId, 'lesson')
 
@@ -110,11 +166,26 @@ export class LessonRepository {
     })
   }
 
+  /**
+   * Soft delete a lesson (set `deletedAt` instead of removing from DB).
+   *
+   * - Validates ownership of the lesson.
+   * - Sets `deletedAt` and `updatedById`.
+   *
+   * @param userId - ID of the authenticated user
+   * @param lessonId - ID of the lesson to soft delete
+   * @returns Message confirming deletion
+   * @throws LessonNotFoundOrForbiddenException if lesson not found or no permission
+   */
   async softDeleteLesson(userId: number, lessonId: number): Promise<{ message: string }> {
     await this.assertOwnership(userId, lessonId, 'lesson')
 
     const updated = await this.prisma.lesson.update({
-      where: { id: lessonId },
+      where: {
+        id: lessonId,
+        deletedAt: null,
+        module: { course: { createdById: userId, isDelete: false } },
+      },
       data: { deletedAt: new Date(), updatedById: userId },
     })
 
@@ -122,6 +193,17 @@ export class LessonRepository {
     return { message: LESSON_MESSAGES.DELETED }
   }
 
+  /**
+   * Restore a soft-deleted lesson.
+   *
+   * - Validates user status (active).
+   * - Restores lesson by setting `deletedAt` to null.
+   *
+   * @param userId - ID of the authenticated user
+   * @param lessonId - ID of the lesson to restore
+   * @returns Message confirming restoration
+   * @throws LessonNotFoundOrForbiddenException if no matching lesson found
+   */
   async restoreLesson(userId: number, lessonId: number): Promise<{ message: string }> {
     await this.validation.validateUserStatus(userId)
 
@@ -138,11 +220,24 @@ export class LessonRepository {
     return { message: LESSON_MESSAGES.RESTORED }
   }
 
+  /**
+   * List lessons of a module with pagination.
+   *
+   * - Validates ownership of the module.
+   * - Fetches lessons with `skip`/`take` pagination.
+   * - Uses transaction to return lessons and total count in one query.
+   *
+   * @param userId - ID of the authenticated user
+   * @param moduleId - ID of the module
+   * @param query - Pagination parameters (`skip`, `take`)
+   * @returns Paginated lessons, typed as `ListLessonsResType`
+   */
   async listLessons(userId: number, moduleId: number, query: PaginationQueryType): Promise<ListLessonsResType> {
     await this.assertOwnership(userId, moduleId, 'module')
 
     const where: Prisma.LessonWhereInput = { chapterId: moduleId, deletedAt: null }
 
+    // Transaction: fetch lessons and count in parallel
     const [lessons, total] = await this.prisma.$transaction([
       this.prisma.lesson.findMany({
         where,

@@ -45,7 +45,11 @@ export const CreateLessonResSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 })
-
+export const CreateLessonsSchema = z.object({
+  lessons: z.array(CreateLessonSchema).nonempty({
+    message: LESSON_ERR.EMPTY_ARRAY,
+  }),
+})
 export const UpdateLessonSchema = CreateLessonSchema.partial().strict()
 export const UpdateLessonResSchema = CreateLessonResSchema
 
