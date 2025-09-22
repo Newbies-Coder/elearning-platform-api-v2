@@ -1,5 +1,9 @@
-
-import { InternalServerErrorException, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
+import {
+  ForbiddenException,
+  InternalServerErrorException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common'
 
 export const RoleAlreadyExistsException = new UnprocessableEntityException({
   message: 'Error.RoleAlreadyExists',
@@ -46,3 +50,7 @@ export const InternalUpdateRoleErrorException = new InternalServerErrorException
   path: 'role',
 })
 
+export const CannotUpdateAdminException = new ForbiddenException({
+  message: 'Error.Role.CannotUpdateAdmin',
+  path: 'role',
+})

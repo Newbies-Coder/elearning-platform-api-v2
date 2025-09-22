@@ -337,7 +337,7 @@ export class AuthService {
   /**
    * Generates both access and refresh tokens, stores refresh token in DB.
    */
-  async generateAccessAndRefreshToken({ userId, deviceId, roleId, roleName, email, permissions }: AccessTokenDto) {
+  async generateAccessAndRefreshToken({ userId, deviceId, roleId, roleName, email }: AccessTokenDto) {
     const [accessToken, refreshToken] = await Promise.all([
       this.tokenService.signAccessToken({
         userId,
@@ -345,7 +345,6 @@ export class AuthService {
         deviceId,
         roleId,
         roleName,
-        permissions,
       }),
       this.tokenService.signRefreshToken({
         userId,
@@ -413,7 +412,6 @@ export class AuthService {
         deviceId: device.id,
         roleId: user.roleId,
         roleName: user.role.name,
-        permissions,
       })
 
       return tokens
@@ -535,7 +533,6 @@ export class AuthService {
         deviceId,
         roleId,
         roleName,
-        permissions,
       })
 
       const [, , tokens] = await Promise.all([$updateDevice, $deleteRefreshToken, newTokens])

@@ -19,6 +19,7 @@ import {
 } from './dto/permission.dto'
 import { MessageResDTO } from 'src/shared/dto/response.dto'
 import { RequireClientRole } from 'src/shared/decorator/role.decorator'
+import { RequirePerm } from 'src/shared/decorator/permissions.decorator'
 
 @Controller('permission')
 export class PermissionController {
@@ -49,8 +50,8 @@ export class PermissionController {
    * @param userId - The ID of the currently authenticated user, extracted from the access token.
    * @returns The updated permission record.
    */
-  @Auth([AuthTypes.BEARER])
   @Patch(':permissionId')
+  @Auth([AuthTypes.BEARER])
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(UpdatePermisionResDTO)
   async updatePermission(

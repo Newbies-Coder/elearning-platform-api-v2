@@ -4,7 +4,6 @@ export interface AccessTokenDto {
   deviceId: number
   roleId: number
   roleName: string
-  permissions: string[]
 }
 
 export interface RefreshTokenDto {

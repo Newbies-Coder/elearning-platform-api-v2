@@ -9,6 +9,7 @@ import {
   InternalDeleteRoleErrorException,
   InternalRestoreRoleErrorException,
   InternalUpdateRoleErrorException,
+  CannotUpdateAdminException,
 } from './role.error'
 import {
   AssignPermissionToRoleType,
@@ -19,10 +20,11 @@ import {
   UserWithRolesResType,
 } from './role.model'
 import { RoleRepository } from './role.repo'
-import { HttpException, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpException, Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { RoleMessages } from 'src/shared/constants/message.constant'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
+import { RoleName } from 'src/shared/constants/role.constant'
 
 @Injectable()
 export class RoleService {
@@ -110,9 +112,7 @@ export class RoleService {
 
       return roleWithPermissions
     } catch (error) {
-      if (error === RoleNotFoundException) {
-        throw error
-      }
+      if (error instanceof HttpException) throw error
       throw InternalAssignPermissionsToRoleErrorException
     }
   }
@@ -143,6 +143,10 @@ export class RoleService {
 
       const existingRole = await this.roleRepository.findRoleById(data.roleId)
       if (!existingRole) throw RoleNotFoundException
+      if (existingRole.name === RoleName.Admin) throw CannotUpdateAdminException
+      if (id === updatedById) {
+        throw new ForbiddenException('Admins cannot change their own role')
+      }
 
       const updated = await this.roleRepository.setRolesForUser({ id, data, updatedById })
 
@@ -225,5 +229,44 @@ export class RoleService {
       if (error === RoleNotFoundException) throw error
       this.handlePrismaError(error, 'restoreRole')
     }
+  }
+
+  async getPermissionsByRole(roleName: string): Promise<string[]> {
+    const cleanRoleName = this.normalizeString(roleName, { toLowerCase: true, trim: true })
+    const triples = await this.roleRepository.getPermissionTriplesByRoleName(cleanRoleName)
+
+    const names = triples.map((t) => this.normalizeString(t.name, { toLowerCase: true, trim: true })).filter(Boolean)
+
+    const routeKeys = triples
+      .map((t) =>
+        `${this.normalizeString(t.method, { toLowerCase: true, trim: true })} ${this.normalizeString(t.path, {
+          toLowerCase: true,
+          trim: true,
+        })}`.trim(),
+      )
+      .filter((k) => k.length > 1 && !k.startsWith(' '))
+
+    return Array.from(new Set([...names, ...routeKeys]))
+  }
+
+  /**
+   * Normalize string: trim, lowerCase nếu config, handle null/undefined.
+   * @param str - Input string.
+   * @param options - Norm options.
+   * @returns Normalized string hoặc '' nếu invalid.
+   * @private
+   */
+  private normalizeString(str: string | null | undefined, options: { toLowerCase: boolean; trim: boolean }): string {
+    if (typeof str !== 'string' || !str) {
+      return ''
+    }
+    let normalized = str
+    if (options.trim) {
+      normalized = normalized.trim()
+    }
+    if (options.toLowerCase) {
+      normalized = normalized.toLowerCase()
+    }
+    return normalized
   }
 }

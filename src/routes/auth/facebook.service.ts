@@ -103,7 +103,6 @@ export class FacebookService {
         deviceId: device.id,
         roleId: user.role.id,
         roleName: user.role.name,
-        permissions,
       })
     } catch (error) {
       console.error(`Facebook callback failed: ${error.message}`)
