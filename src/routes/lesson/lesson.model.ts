@@ -22,8 +22,8 @@ export const CreateLessonSchema = z.object({
   documentUrl: z
     .string({ invalid_type_error: LESSON_ERR.DOCUMENT_URL_INVALID })
     .url({ message: LESSON_ERR.DOCUMENT_URL_FORMAT })
-    .nullable()
-    .optional(),
+    .optional()
+    .refine((val) => !val || val.startsWith('https://'), { message: 'Document URL must be HTTPS' }),
 
   lessonOrder: z.coerce
     .number({ invalid_type_error: LESSON_ERR.LESSON_ORDER_INVALID })

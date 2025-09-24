@@ -1,7 +1,18 @@
 import { Auth } from 'src/shared/decorator/auth.decorator'
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common'
 import { LessonService } from './lesson.service'
-import { RequireSellerRole } from 'src/shared/decorator/role.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import {
   CreateLessonDTO,
@@ -20,7 +31,7 @@ import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 export class LessonController {
   constructor(private readonly service: LessonService) {}
 
-    /**
+  /**
    * API endpoint to create one or multiple lessons in a module.
    *
    * - Requires authentication via Bearer token or API Key (OR condition).
@@ -34,7 +45,6 @@ export class LessonController {
    * @returns The created lessons data, typed as `CreateLessonResDTO`
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
-  @RequireSellerRole()
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ZodSerializerDto(CreateLessonResDTO)
@@ -60,7 +70,6 @@ export class LessonController {
    * @returns The updated lesson data, typed as `UpdateLessonResDTO`
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
-  @RequireSellerRole()
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(UpdateLessonResDTO)
@@ -84,7 +93,6 @@ export class LessonController {
    * @returns A message response confirming deletion
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
-  @RequireSellerRole()
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(MessageResDTO)
@@ -104,7 +112,6 @@ export class LessonController {
    * @returns A message response confirming restoration
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
-  @RequireSellerRole()
   @Patch(':id/restore')
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(MessageResDTO)
@@ -126,7 +133,6 @@ export class LessonController {
    * @returns A paginated list of lessons, typed as `ListLessonsResDTO`
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
-  @RequireSellerRole()
   @Get()
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(ListLessonsResDTO)

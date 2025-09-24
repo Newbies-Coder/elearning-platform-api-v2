@@ -17,9 +17,11 @@ import {
   ModuleNotFoundOrForbiddenException,
 } from 'src/shared/constants/lesson-error.constant'
 import { LESSON_PUBLIC_SELECT } from 'src/shared/constants/lesson.select'
+import { Logger } from '@nestjs/common'
 
 @Injectable()
 export class LessonRepository {
+  private readonly logger = new Logger(LessonRepository.name)
   constructor(
     private readonly prisma: PrismaService,
     private readonly validation: ValidationService,
@@ -80,12 +82,11 @@ export class LessonRepository {
    * @returns Next available lesson order (sequential)
    */
   private async getNextLessonOrder(moduleId: number): Promise<number> {
-    const last = await this.prisma.lesson.findFirst({
+    const aggregate = await this.prisma.lesson.aggregate({
       where: { chapterId: moduleId, deletedAt: null },
-      orderBy: { lessonOrder: 'desc' },
-      select: { lessonOrder: true },
+      _max: { lessonOrder: true },
     })
-    return (last?.lessonOrder ?? 0) + 1
+    return (aggregate._max.lessonOrder ?? 0) + 1
   }
 
   /**
@@ -111,38 +112,29 @@ export class LessonRepository {
     let nextOrder = await this.getNextLessonOrder(moduleId)
 
     // Prepare data for bulk insertion
-    const data = payloads.map((p) => {
-      const order = p.lessonOrder ?? nextOrder++
-      return {
-        chapterId: moduleId,
-        title: p.title,
-        videoUrl: p.videoUrl ?? null,
-        documentUrl: p.documentUrl ?? null,
-        lessonOrder: order,
-        isPreviewable: p.isPreviewable ?? false,
-        createdById: userId,
-      }
-    })
+    const data = payloads.map((p) => ({
+      chapterId: moduleId,
+      title: p.title,
+      videoUrl: p.videoUrl ?? null,
+      documentUrl: p.documentUrl ?? null,
+      lessonOrder: p.lessonOrder ?? nextOrder++,
+      isPreviewable: p.isPreviewable ?? false,
+      createdById: userId,
+    }))
 
     // Transaction ensures all lessons are created atomically
-    try {
-      // Transaction to ensure atomic create
-      const created = await this.prisma.$transaction(async (tx) => {
-        await tx.lesson.createMany({ data })
-        return tx.lesson.findMany({
-          where: { chapterId: moduleId, title: { in: titles } },
-          select: LESSON_PUBLIC_SELECT,
-          orderBy: { lessonOrder: 'asc' },
-        })
-      })
-      return created
-    } catch (err: any) {
-      //  Catch Prisma unique constraint error (duplicate title in DB)
-      if (err.code === 'P2002') {
-        throw DuplicateTitlesException
-      }
-      throw err
-    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.lesson.createMany({ data });
+      return tx.lesson.findMany({
+        where: { chapterId: moduleId, title: { in: titles } },
+        select: LESSON_PUBLIC_SELECT,
+        orderBy: { lessonOrder: 'asc' },
+      });
+    }).catch((err) => {
+      this.logger.error(`Create lessons error: ${err.message}`);
+      if (err.code === 'P2002') throw DuplicateTitlesException;
+      throw err;
+    });
   }
 
   /**
