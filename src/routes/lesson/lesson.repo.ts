@@ -123,18 +123,20 @@ export class LessonRepository {
     }))
 
     // Transaction ensures all lessons are created atomically
-    return this.prisma.$transaction(async (tx) => {
-      await tx.lesson.createMany({ data });
-      return tx.lesson.findMany({
-        where: { chapterId: moduleId, title: { in: titles } },
-        select: LESSON_PUBLIC_SELECT,
-        orderBy: { lessonOrder: 'asc' },
-      });
-    }).catch((err) => {
-      this.logger.error(`Create lessons error: ${err.message}`);
-      if (err.code === 'P2002') throw DuplicateTitlesException;
-      throw err;
-    });
+    return this.prisma
+      .$transaction(async (tx) => {
+        await tx.lesson.createMany({ data })
+        return tx.lesson.findMany({
+          where: { chapterId: moduleId, title: { in: titles } },
+          select: LESSON_PUBLIC_SELECT,
+          orderBy: { lessonOrder: 'asc' },
+        })
+      })
+      .catch((err) => {
+        this.logger.error(`Create lessons error: ${err.message}`)
+        if (err.code === 'P2002') throw DuplicateTitlesException
+        throw err
+      })
   }
 
   /**
@@ -230,7 +232,7 @@ export class LessonRepository {
     const where: Prisma.LessonWhereInput = { chapterId: moduleId, deletedAt: null }
 
     // Transaction: fetch lessons and count in parallel
-    const [lessons, total] = await this.prisma.$transaction([
+    const [items, total] = await Promise.all([
       this.prisma.lesson.findMany({
         where,
         select: LESSON_PUBLIC_SELECT,
@@ -240,7 +242,6 @@ export class LessonRepository {
       }),
       this.prisma.lesson.count({ where }),
     ])
-
-    return { items: lessons, total, skip: query.skip, take: query.take }
+    return { items, total, skip: query.skip, take: query.take }
   }
 }
