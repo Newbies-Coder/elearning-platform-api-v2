@@ -1,15 +1,18 @@
 import { CouponDiscount } from 'src/shared/constants/coupon.constant'
 import z from 'zod'
 
-export const CouponSchema = z.object({
+const MAX_CODE_LENGTH = 8
+
+const CouponBaseSchema = z.object({
   id: z.number().int(),
-  code: z.string().max(8),
+  code: z.string().max(MAX_CODE_LENGTH, {
+    message: `Code must be at most ${MAX_CODE_LENGTH} characters`,
+  }),
   discountType: z.enum([CouponDiscount.FIXED, CouponDiscount.PERCENTAGE]),
-  discountAmount: z.number(),
+  discountAmount: z.number().positive({ message: 'Discount amount must be positive' }),
   maxUses: z.number().int().nullable(),
   perUserLimit: z.number().int().nullable(),
   expirationDate: z.date(),
-  isDelete: z.boolean().default(false),
   createdAt: z.date(),
   updatedAt: z.date(),
   deletedAt: z.date().nullable(),
@@ -18,21 +21,37 @@ export const CouponSchema = z.object({
   updatedById: z.number().nullable(),
 })
 
-export const CouponResponseSchema = CouponSchema.omit({
-  isDelete: true,
+export const CouponSchema = CouponBaseSchema.superRefine((data, ctx) => {
+  if (data.discountType === CouponDiscount.PERCENTAGE && data.discountAmount > 100) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Percentage discount cannot exceed 100',
+      path: ['discountAmount'],
+    })
+  }
+  if (data.expirationDate <= new Date()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Expiration date must be in the future',
+      path: ['expirationDate'],
+    })
+  }
 })
+
+export const CouponResponseSchema = CouponSchema
 
 export const GetCouponsResSchema = z.object({
   data: z.array(CouponResponseSchema),
   pagination: z.object({
-    page: z.number().int().positive(),
-    limit: z.number().int().positive(),
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().default(10),
+    search: z.string().optional(),
     total: z.number().int().nonnegative(),
     totalPages: z.number().int().nonnegative(),
   }),
 })
 
-export const CreateCouponBodySchema = CouponSchema.pick({
+export const CreateCouponBodySchema = CouponBaseSchema.pick({
   code: true,
   discountType: true,
   discountAmount: true,

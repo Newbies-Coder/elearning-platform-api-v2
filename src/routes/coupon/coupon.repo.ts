@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { CouponResponseType, CreateCouponBodyType, UpdateCouponBodyType } from './coupon.model'
-import { COUPON_CONFIG } from 'src/shared/constants/coupon.constant'
 import { Prisma } from '@prisma/client'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
+import { CouponNotFoundException } from './coupon.error'
+import { CODE_CHARS, DEFAULT_LENGTH, MAX_ATTEMPTS } from 'src/shared/config'
 export const COUPON_DEFAULT_SELECT = {
   id: true,
   code: true,
@@ -31,8 +32,8 @@ export class CouponRepository {
    * @param length - Number of characters in the code (default from config).
    * @returns A random string of the given length.
    */
-  private generateRandomCouponCode(length = COUPON_CONFIG.DEFAULT_LENGTH): string {
-    const chars = COUPON_CONFIG.CODE_CHARS
+  private generateRandomCouponCode(length = DEFAULT_LENGTH): string {
+    const chars = CODE_CHARS
     let code = ''
     for (let i = 0; i < length; i++) {
       const idx = Math.floor(Math.random() * chars.length)
@@ -51,10 +52,7 @@ export class CouponRepository {
    * @throws Error if unable to generate a unique code.
    * @returns A unique coupon code string.
    */
-  private async generateUniqueCouponCode(
-    length = COUPON_CONFIG.DEFAULT_LENGTH,
-    maxAttempts = COUPON_CONFIG.MAX_ATTEMPTS,
-  ): Promise<string> {
+  private async generateUniqueCouponCode(length = DEFAULT_LENGTH, maxAttempts = MAX_ATTEMPTS): Promise<string> {
     for (let i = 0; i < maxAttempts; i++) {
       const code = this.generateRandomCouponCode(length)
 
@@ -99,8 +97,8 @@ export class CouponRepository {
    * @returns The coupon if found, otherwise null.
    */
   async findCouponByCode(code: string) {
-    return this.prismaService.coupon.findUnique({
-      where: { code },
+    return this.prismaService.coupon.findFirst({
+      where: { code, deletedAt: null },
     })
   }
 
@@ -112,7 +110,11 @@ export class CouponRepository {
    * @returns The coupon if found, otherwise null.
    */
   async findById(id: number) {
-    return this.prismaService.coupon.findUnique({ where: { id, isDelete: false } })
+    const coupon = await this.prismaService.coupon.findFirst({
+      where: { id, deletedAt: null },
+    })
+    if (!coupon) throw CouponNotFoundException
+    return coupon
   }
 
   /**
@@ -125,6 +127,7 @@ export class CouponRepository {
    * @returns The updated coupon object.
    */
   async update(id: number, data: UpdateCouponBodyType, updatedById: number): Promise<CouponResponseType> {
+    await this.findById(id)
     return this.prismaService.coupon.update({
       where: { id, isDelete: false },
       data: { ...data, updatedById },
@@ -139,6 +142,7 @@ export class CouponRepository {
    * @returns The updated coupon object (soft deleted).
    */
   async softDelete(id: number) {
+    await this.findById(id)
     return this.prismaService.coupon.update({
       where: { id },
       data: { isDelete: true, deletedAt: new Date() },

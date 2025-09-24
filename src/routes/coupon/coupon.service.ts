@@ -1,5 +1,5 @@
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common'
-import { CouponResponseType, CreateCouponBodyType, UpdateCouponBodyType } from './coupon.model'
+import { HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { CouponResponseType, CouponType, CreateCouponBodyType, UpdateCouponBodyType } from './coupon.model'
 import {
   AtLeastOneFieldMustBeProvidedCouponException,
   CouponAlreadyExistsException,
@@ -11,9 +11,11 @@ import { CouponRepository } from './coupon.repo'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { error } from 'console'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
+import { CreateCouponDTO } from './dto/coupon.dto'
 
 @Injectable()
 export class CouponService {
+  private readonly logger = new Logger(CouponRepository.name)
   constructor(
     private readonly couponRepository: CouponRepository,
     private readonly prismaService: PrismaService,
@@ -32,25 +34,23 @@ export class CouponService {
    * @throws NotFoundException if course does not exist
    * @throws InternalCreateCouponErrorException for unexpected errors
    */
-  async createCoupon(data: CreateCouponBodyType, createdById: number): Promise<CouponResponseType> {
-    try {
-      if (data.code) {
-        const existing = await this.couponRepository.findCouponByCode(data.code)
-        if (existing) throw CouponAlreadyExistsException
-      }
-      if (data.courseId) {
-        const course = await this.prismaService.course.findUnique({
-          where: { id: data.courseId },
-        })
-        if (!course) {
-          throw new NotFoundException(`Course with id ${data.courseId} not found`)
+  async createCoupon(data: CreateCouponDTO, createdById: number): Promise<CouponResponseType> {
+    return this.prismaService
+      .$transaction(async (tx) => {
+        if (data.code) {
+          const existing = await this.couponRepository.findCouponByCode(data.code)
+          if (existing) throw CouponAlreadyExistsException
         }
-      }
-      return this.couponRepository.create(data, createdById)
-    } catch (error) {
-      if (error instanceof HttpException) throw error
-      throw InternalCreateCouponErrorException
-    }
+        if (data.courseId) {
+          const course = await tx.course.findUnique({ where: { id: data.courseId } })
+          if (!course) throw new NotFoundException(`Course ${data.courseId} not found`)
+        }
+        return this.couponRepository.create(data, createdById)
+      })
+      .catch((error) => {
+        this.logger.error(`Create coupon error: ${error.message}`)
+        throw InternalCreateCouponErrorException
+      })
   }
 
   /**
@@ -69,13 +69,20 @@ export class CouponService {
   async updateCoupon(id: number, data: UpdateCouponBodyType, updatedById: number): Promise<CouponResponseType> {
     try {
       if (Object.keys(data).length === 0) throw AtLeastOneFieldMustBeProvidedCouponException
-      const coupon = await this.couponRepository.findById(id)
-      if (!coupon || coupon.isDelete) throw CouponNotFoundException
+      const coupon = await this.checkCouponExists(id)
       return this.couponRepository.update(id, data, updatedById)
     } catch (error) {
       if (error instanceof HttpException) throw error
       throw InternalUpdateCouponErrorException
     }
+  }
+
+  private async checkCouponExists(id: number): Promise<CouponType> {
+    const coupon = await this.couponRepository.findById(id)
+    if (!coupon || coupon.deletedAt !== null) {
+      throw CouponNotFoundException
+    }
+    return coupon
   }
 
   /**
@@ -89,8 +96,7 @@ export class CouponService {
    */
   async deleteCoupon(id: number) {
     try {
-      const coupon = await this.couponRepository.findById(id)
-      if (!coupon || coupon.isDelete) throw CouponNotFoundException
+      const coupon = await this.checkCouponExists(id)
       await this.couponRepository.softDelete(id)
       return { message: `Coupon ${coupon.code} deleted successfully` }
     } catch (error) {
@@ -108,8 +114,7 @@ export class CouponService {
    * @throws CouponNotFoundException if coupon does not exist or is deleted
    */
   async findOne(id: number): Promise<CouponResponseType> {
-    const coupon = await this.couponRepository.findById(id)
-    if (!coupon || coupon.isDelete) throw CouponNotFoundException
+    const coupon = await this.checkCouponExists(id)
     return coupon
   }
 

@@ -20,6 +20,10 @@ export enum Environment {
   Provision = 'provision',
 }
 
+export const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+export const DEFAULT_LENGTH = 8
+export const MAX_ATTEMPTS = 10
+
 // Define the environment schema using Zod for validation
 const EnvSchema = z.object({
   NODE_ENV: z.enum([Environment.Development, Environment.Production, Environment.Test, Environment.Provision]),
