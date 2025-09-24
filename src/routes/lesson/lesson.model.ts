@@ -3,16 +3,16 @@ import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/models/pagination.model'
 
 const LESSON_ERR = ERROR_MESSAGE.VALIDATION.LESSON
-
+const TITLE_MIN_LENGTH = 1;
+const TITLE_MAX_LENGTH = 255;
 export const CreateLessonSchema = z.object({
   title: z
     .string({
       required_error: LESSON_ERR.TITLE_REQUIRED,
       invalid_type_error: LESSON_ERR.TITLE_INVALID,
     })
-    .min(1, { message: LESSON_ERR.TITLE_EMPTY })
-    .max(255, { message: LESSON_ERR.TITLE_MAX }),
-
+    .min(TITLE_MIN_LENGTH, { message: LESSON_ERR.TITLE_EMPTY })
+    .max(TITLE_MAX_LENGTH, { message: LESSON_ERR.TITLE_MAX }),
   videoUrl: z
     .string({ invalid_type_error: LESSON_ERR.VIDEO_URL_INVALID })
     .url({ message: LESSON_ERR.VIDEO_URL_FORMAT })
