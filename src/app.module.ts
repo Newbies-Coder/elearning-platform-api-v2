@@ -19,6 +19,7 @@ import { UserModule } from './routes/user/user.module'
 import { ConfigModule } from '@nestjs/config'
 import { ModuleModule } from './routes/module/module.module'
 import { LessonModule } from './routes/lesson/lesson.module'
+import { CouponModule } from './routes/coupon/coupon.module'
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { LessonModule } from './routes/lesson/lesson.module'
       isGlobal: true,
       envFilePath: '.env',
     }),
+    CouponModule
   ],
   controllers: [],
   providers: [
