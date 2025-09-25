@@ -18,6 +18,7 @@ import { SensitiveFieldInterceptor } from './interceptors/sensitive-field.interc
 import { UserModule } from './routes/user/user.module'
 import { ConfigModule } from '@nestjs/config'
 import { ModuleModule } from './routes/module/module.module'
+import { LessonModule } from './routes/lesson/lesson.module'
 import { CouponModule } from './routes/coupon/coupon.module'
 
 @Module({
@@ -31,9 +32,10 @@ import { CouponModule } from './routes/coupon/coupon.module'
     FollowModule,
     UserModule,
     ModuleModule,
+    LessonModule,
     ConfigModule.forRoot({
-      isGlobal: true, 
-      envFilePath: '.env', 
+      isGlobal: true,
+      envFilePath: '.env',
     }),
     CouponModule
   ],

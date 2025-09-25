@@ -159,7 +159,7 @@ export class ModuleRepository {
 
     const updated = await this.prisma.module.update({
       where: { id: moduleId }, // Assume assert already checked existence
-      data: { isDelete: false, deletedAt: null, updatedById: userId },
+      data: { isDelete: true, deletedAt: new Date(), updatedById: userId },
     })
     if (!updated) throw ModuleNotFoundOrForbiddenException
     return { message: MODULE_MESSAGES.DELETED }
