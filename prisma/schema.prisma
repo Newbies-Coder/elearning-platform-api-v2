@@ -427,6 +427,7 @@ model Lesson {
   @@index([createdAt])
   @@index([chapterId])
   @@index([isPreviewable])
+  @@unique([chapterId, title])
 }
 
 model LessonCompletion {
