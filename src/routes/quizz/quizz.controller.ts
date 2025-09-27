@@ -19,7 +19,7 @@ import { QuizContext } from './quizz.repo'
 @Controller('course/:courseId/builder/modules/:moduleId/lessons/:lessonId/quizzes')
 export class QuizzController {
   constructor(private readonly service: QuizzService) {}
-
+ // use context để gom param tránh DRy
   /**
    * API endpoint to create a quiz for a given lesson.
    *
@@ -121,6 +121,6 @@ export class QuizzController {
   @ZodSerializerDto(ListQuizResDTO)
   listQuizzes(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO, @Query() query: ListQuizQueryDTO) {
     const ctx: QuizContext = { userId, ...params }
-    return this.service.listQuizzes(ctx, query)
+    return this.service.listQuizzes(ctx, query)  // before return this.service.listQuizzes(userId, courseId, moduleId, lessonId, query)
   }
 }
