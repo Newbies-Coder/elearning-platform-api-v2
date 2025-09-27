@@ -14,6 +14,10 @@ export const ImageBufferNotFoundException = new InternalServerErrorException({
   message: 'Error.ImageBufferNotFound',
   path: 'image',
 })
+export const PdfBufferNotFoundException = new InternalServerErrorException({
+  message: 'Error.PdfBufferNotFound',
+  path: 'image',
+})
 
 export const UploadToCloudinaryFailedException = new InternalServerErrorException({
   message: 'Error.UploadToCloudinaryFailed',

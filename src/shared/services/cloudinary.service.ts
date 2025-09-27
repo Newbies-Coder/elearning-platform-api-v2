@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, Logger } from '@nestjs/common'
 import { v2 as cloudinary, UploadApiResponse, UploadApiErrorResponse } from 'cloudinary'
-import { ImageBufferNotFoundException } from '../constants/file-error.constant'
-import { CLOUDINARY_CONSTANTS } from '../constants/cloudinary.constant'
+import { ImageBufferNotFoundException, PdfBufferNotFoundException } from '../constants/file-error.constant'
+import { CLOUDINARY_CONSTANTS, SUPPORTED_DOC_MIME } from '../constants/cloudinary.constant'
 import { AVATAR_IMAGE_CONFIG as CFG, SUPPORTED_IMAGE_MIME as MIME } from '../constants/cloudinary.constant'
 import path from 'path'
 import sharp from 'sharp'
@@ -130,5 +130,65 @@ export class CloudinaryService {
     )
     // Return the final Cloudinary URL
     return result
+  }
+
+  async uploadPdf(file: Express.Multer.File): Promise<string> {
+    // Ensure the file exists and contains a buffer
+    if (!file?.buffer) throw ImageBufferNotFoundException
+
+    // Validate MIME type to only allow PDFs
+    if (file.mimetype !== SUPPORTED_DOC_MIME.PDF) {
+      throw new BadRequestException('Only PDF files are allowed')
+    }
+
+    // Generate a clean, URL-safe publicId based on the original filename
+    const publicId = this.toPublicId(file.originalname) || 'file'
+
+    // Extract file extension (example: ".pdf" -> "pdf")
+    // This is needed so that Cloudinary keeps the ".pdf" suffix in the final URL
+    const ext = path.extname(file.originalname).replace('.', '')
+
+    return new Promise<string>((resolve, reject) => {
+      const opts = {
+        folder: CLOUDINARY_CONSTANTS.PDF_FOLDER,
+        // "raw" must be used for non-image files such as pdf/doc/zip
+        resource_type: 'raw' as const,
+        public_id: publicId,
+        // Keep original filename and ensure it is unique in the account
+        use_filename: true,
+        unique_filename: true,
+        overwrite: true,
+
+        // Timeout for the upload request in milliseconds
+        timeout: 15000,
+
+        // Force Cloudinary to keep the file extension (.pdf)
+        format: ext,
+      }
+
+      // Open a Cloudinary upload stream
+      const stream = cloudinary.uploader.upload_stream(
+        opts,
+        (error: UploadApiErrorResponse | undefined, res: UploadApiResponse | undefined) => {
+          // Handle any error during upload
+          if (error) {
+            this.logger.error(`Upload PDF failed: ${error.message}`)
+            return reject(new BadRequestException(`Upload PDF failed: ${error.message}`))
+          }
+
+          // Defensive check: ensure Cloudinary actually returns a result
+          if (!res) {
+            return reject(new BadRequestException('Upload PDF failed: No result returned'))
+          }
+
+          // Log and return the secure URL of the uploaded file
+          this.logger.log(`Uploaded PDF: ${res.secure_url}`)
+          resolve(res.secure_url)
+        },
+      )
+
+      // Send the PDF buffer to the Cloudinary upload stream
+      stream.end(file.buffer)
+    })
   }
 }
