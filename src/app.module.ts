@@ -19,6 +19,7 @@ import { UserModule } from './routes/user/user.module'
 import { ConfigModule } from '@nestjs/config'
 import { ModuleModule } from './routes/module/module.module'
 import { CouponModule } from './routes/coupon/coupon.module'
+import { CategoryModule } from './routes/category/category.module'
 
 @Module({
   imports: [
@@ -32,10 +33,11 @@ import { CouponModule } from './routes/coupon/coupon.module'
     UserModule,
     ModuleModule,
     ConfigModule.forRoot({
-      isGlobal: true, 
-      envFilePath: '.env', 
+      isGlobal: true,
+      envFilePath: '.env',
     }),
-    CouponModule
+    CouponModule,
+    CategoryModule,
   ],
   controllers: [],
   providers: [
@@ -53,7 +55,7 @@ import { CouponModule } from './routes/coupon/coupon.module'
       provide: APP_GUARD,
       useClass: AuthenticationGuard,
     },
-    { provide: APP_GUARD, useClass: PermissionGuard },
+    // { provide: APP_GUARD, useClass: PermissionGuard },
     { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
     {
       provide: APP_FILTER,
