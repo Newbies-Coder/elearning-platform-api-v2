@@ -55,7 +55,6 @@ export class CategoryService {
   async updateCategory(id: number, data: UpdateCategoryBodyType, userId: number): Promise<CategoryResponseType> {
     if (Object.keys(data).length === 0) throw AtLeastOneFieldMustBeProvidedCategoryException
     try {
-      await this.checkCategoryExists(id)
       if (data.name) {
         const existing = await this.categoryRepository.findByName(data.name)
         if (existing) throw CategoryAlreadyExistsException
@@ -79,7 +78,7 @@ export class CategoryService {
    */
   async deleteCategory(id: number) {
     try {
-      const exists = await this.checkCategoryExists(id)
+      await this.categoryRepository.findById(id)
       await this.categoryRepository.softDelete(id)
       return { message: `Category ${id} deleted successfully` }
     } catch (error) {
@@ -110,20 +109,5 @@ export class CategoryService {
    */
   async listCategories(skip: number, take: number) {
     return this.categoryRepository.listCategories(skip, take)
-  }
-
-  /**
-   * Check if a category exists and is not deleted.
-   *
-   * @param id - Category ID to check
-   * @returns The category object if found
-   * @throws CategoryNotFoundException if category does not exist or is deleted
-   */
-  private async checkCategoryExists(id: number): Promise<CategoryType> {
-    const category = await this.categoryRepository.findById(id)
-    if (!category || category.deletedAt !== null) {
-      throw CategoryNotFoundException
-    }
-    return category
   }
 }

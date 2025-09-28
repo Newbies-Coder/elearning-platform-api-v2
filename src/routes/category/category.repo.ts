@@ -17,6 +17,16 @@ export const CATEGORY_DEFAULT_SELECT = {
 export class CategoryRepository {
   constructor(private readonly prismaService: PrismaService) {}
 
+  private async checkCategoryExists(id: number): Promise<void> {
+    const category = await this.prismaService.category.findUnique({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    })
+    if (!category) {
+      throw CategoryNotFoundException
+    }
+  }
+
   /**
    * Create a new category record in the database.
    *
@@ -37,7 +47,7 @@ export class CategoryRepository {
    * @param name - Category name
    * @returns The category if found, otherwise null
    */
-  async findByName(name: string) {
+  async findByName(name: string): Promise<CategoryResponseType | null> {
     return this.prismaService.category.findFirst({
       where: { name, deletedAt: null },
     })
@@ -51,7 +61,7 @@ export class CategoryRepository {
    * @returns The category if found
    * @throws CategoryNotFoundException if category does not exist
    */
-  async findById(id: number): Promise<CategoryResponseType> {
+  async findById(id: number): Promise<CategoryResponseType | null> {
     const category = await this.prismaService.category.findFirst({
       where: { id, deletedAt: null },
     })
@@ -70,7 +80,7 @@ export class CategoryRepository {
    * @returns The updated category object
    */
   async update(id: number, data: UpdateCategoryBodyType, updatedById: number): Promise<CategoryResponseType> {
-    await this.findById(id)
+    await this.checkCategoryExists(id)
     return this.prismaService.category.update({
       where: { id },
       data: { ...data, updatedById },
