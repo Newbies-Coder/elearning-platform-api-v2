@@ -96,7 +96,10 @@ export const ERROR_MESSAGE = {
 
       IS_PREVIEWABLE_INVALID: 'Previewable flag must be a boolean',
       EMPTY_ARRAY: 'title cant empty',
-      
+      DOCUMENT_URL_HTTPS: 'Document URL must be HTTPS',
+    },
+    QUIZ: {
+      TITLE_REQUIRED:'Required Title'
     },
   },
 }

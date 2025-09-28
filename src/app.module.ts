@@ -21,6 +21,7 @@ import { ModuleModule } from './routes/module/module.module'
 import { LessonModule } from './routes/lesson/lesson.module'
 import { CouponModule } from './routes/coupon/coupon.module'
 import { CategoryModule } from './routes/category/category.module'
+import { QuizzModule } from './routes/quizz/quizz.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { CategoryModule } from './routes/category/category.module'
     }),
     CouponModule,
     CategoryModule,
+    QuizzModule
   ],
   controllers: [],
   providers: [
@@ -57,7 +59,7 @@ import { CategoryModule } from './routes/category/category.module'
       provide: APP_GUARD,
       useClass: AuthenticationGuard,
     },
-    // { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
     { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
     {
       provide: APP_FILTER,
