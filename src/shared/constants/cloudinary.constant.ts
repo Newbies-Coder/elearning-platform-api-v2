@@ -5,6 +5,7 @@ export const CLOUDINARY_CONSTANTS = {
   API_KEY: envConfig.cloudinary.apiKey,
   API_SECRET: envConfig.cloudinary.apiSecret,
   DEFAULT_FOLDER: envConfig.cloudinary.defaultFolder,
+  PDF_FOLDER: envConfig.cloudinary.pdfFolder ,
 }
 
 export const AVATAR_IMAGE_CONFIG = {
@@ -32,4 +33,8 @@ export const SUPPORTED_IMAGE_MIME = {
   JPG: 'image/jpg',
   PNG: 'image/png',
   WEBP: 'image/webp',
+}
+
+export const SUPPORTED_DOC_MIME = {
+  PDF: 'application/pdf',
 }

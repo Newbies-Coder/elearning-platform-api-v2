@@ -59,9 +59,22 @@ export const ListLessonsResSchema = PaginationResBaseSchema.extend({
 
 export const ListLessonsQuerySchema = PaginationQuerySchema
 
+export const AddVideoLinkSchema = z.object({
+  videoUrl: z
+    .string({ invalid_type_error: LESSON_ERR.VIDEO_URL_INVALID })
+    .url({ message: LESSON_ERR.VIDEO_URL_FORMAT }),
+})
+export const AddPdfSchema = z.object({
+  documentUrl: z
+    .string({ invalid_type_error: LESSON_ERR.DOCUMENT_URL_INVALID })
+    .url({ message: LESSON_ERR.DOCUMENT_URL_FORMAT })
+    .refine((val) => val.startsWith('https://'), { message: LESSON_ERR.DOCUMENT_URL_HTTPS }),
+})
 export type CreateLessonType = z.infer<typeof CreateLessonSchema>
 export type CreateLessonResType = z.infer<typeof CreateLessonResSchema>
 export type UpdateLessonType = z.infer<typeof UpdateLessonSchema>
 export type UpdateLessonResType = z.infer<typeof UpdateLessonResSchema>
 export type LessonResType = z.infer<typeof CreateLessonResSchema>
 export type ListLessonsResType = z.infer<typeof ListLessonsResSchema>
+export type AddVideoLinkType = z.infer<typeof AddVideoLinkSchema>
+export type AddPdfType = z.infer<typeof AddPdfSchema>

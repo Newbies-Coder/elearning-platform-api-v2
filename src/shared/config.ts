@@ -89,6 +89,7 @@ const EnvSchema = z.object({
   CLOUDINARY_API_KEY: z.string().min(1, { message: 'CLOUDINARY_API_KEY is required' }),
   CLOUDINARY_API_SECRET: z.string().min(1, { message: 'CLOUDINARY_API_SECRET is required' }),
   CLOUDINARY_DEFAULT_FOLDER: z.string().default('avatars'),
+  CLOUDINARY_PDF_FOLDER:z.string().default('pdfs'),
   CLOUDINARY_RETRY_ATTEMPTS: z
     .string()
     .default('3')
@@ -167,6 +168,7 @@ export const envConfig = {
     apiKey: parsedEnv.data.CLOUDINARY_API_KEY,
     apiSecret: parsedEnv.data.CLOUDINARY_API_SECRET,
     defaultFolder: parsedEnv.data.CLOUDINARY_DEFAULT_FOLDER,
+    pdfFolder: parsedEnv.data.CLOUDINARY_PDF_FOLDER,
   },
   retryAttempts: parsedEnv.data.CLOUDINARY_RETRY_ATTEMPTS,
   minTimeoutMs: parsedEnv.data.CLOUDINARY_MIN_TIMEOUT_MS,
