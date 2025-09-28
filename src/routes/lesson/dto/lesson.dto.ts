@@ -7,6 +7,8 @@ import {
   ListLessonsResSchema,
   ListLessonsQuerySchema,
   CreateLessonsSchema,
+  AddVideoLinkSchema,
+  AddPdfSchema,
 } from '../lesson.model'
 
 export class CreateLessonDTO extends createZodDto(CreateLessonSchema) {}
@@ -17,3 +19,5 @@ export class UpdateLessonResDTO extends createZodDto(UpdateLessonResSchema) {}
 
 export class ListLessonsResDTO extends createZodDto(ListLessonsResSchema) {}
 export class ListLessonsQueryDTO extends createZodDto(ListLessonsQuerySchema) {}
+export class AddVideoLinkDTO extends createZodDto(AddVideoLinkSchema) {}
+export class AddPdfDTO extends createZodDto(AddPdfSchema) {}

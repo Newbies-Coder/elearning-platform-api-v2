@@ -6,12 +6,17 @@ import {
   UpdateLessonType,
   LessonResType,
   ListLessonsResType,
+  AddVideoLinkType,
 } from './lesson.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
+import { CloudinaryService } from 'src/shared/services/cloudinary.service'
 
 @Injectable()
 export class LessonService {
-  constructor(private readonly repo: LessonRepository) {}
+  constructor(
+    private readonly repo: LessonRepository,
+    private readonly cloudinary: CloudinaryService,
+  ) {}
 
   /**
    * Create one or multiple lessons in a module.
@@ -80,5 +85,37 @@ export class LessonService {
    */
   listLessons(userId: number, moduleId: number, query: PaginationQueryType): Promise<ListLessonsResType> {
     return this.repo.listLessons(userId, moduleId, query)
+  }
+
+    /**
+   * Add or update the video link for a lesson.
+   *
+   * - Delegates to `LessonRepository.updateLesson`.
+   *
+   * @param userId - ID of the authenticated user updating the lesson
+   * @param lessonId - ID of the lesson to update
+   * @param payload - Payload containing the new video link (`AddVideoLinkType`)
+   * @returns The updated lesson entity from the repository
+   */
+  addVideoLink(userId: number, lessonId: number, payload: AddVideoLinkType) {
+    return this.repo.updateLesson(userId, lessonId, payload)
+  }
+
+    /**
+   * Update the PDF document URL of a lesson.
+   *
+   * - Delegates to `LessonRepository.updateLesson`.
+   *
+   * @param userId - ID of the authenticated user updating the lesson
+   * @param lessonId - ID of the lesson to update
+   * @param pdfUrl - Cloudinary URL of the uploaded PDF
+   * @returns An object containing a confirmation message and the updated `documentUrl`
+   */
+  async updateLessonPdf(userId: number, lessonId: number, pdfUrl: string) {
+    const updated = await this.repo.updateLesson(userId, lessonId, { documentUrl: pdfUrl })
+    return {
+      message: 'Lesson PDF updated successfully',
+      documentUrl: updated.documentUrl,
+    }
   }
 }
