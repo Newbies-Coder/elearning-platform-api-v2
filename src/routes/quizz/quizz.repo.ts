@@ -30,6 +30,7 @@ export class QuizzRepository {
     private readonly validation: ValidationService,
   ) {}
 
+  
   /**
    * Ensures that the given user owns the target entity (lesson or quiz).
    */
@@ -81,7 +82,11 @@ export class QuizzRepository {
   }
 
   /**
-   * Create a new quiz under a given lesson.
+   * Creates a new quiz.
+   * @param ctx - Quiz context.
+   * @param payload - Validated DTO.
+   * @returns Created quiz.
+   * @example await createQuiz({ userId: 1, lessonId: 10 }, { title: 'New Quiz' });
    */
   async createQuiz(ctx: QuizContext, payload: CreateQuizType): Promise<QuizResType> {
     await this.assertOwnership(ctx, 'lesson')

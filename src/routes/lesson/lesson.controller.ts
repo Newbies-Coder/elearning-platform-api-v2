@@ -193,7 +193,7 @@ export class LessonController {
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post(':id/pdf')
-  @UseInterceptors(PdfUploadInterceptor('file'))
+  @UseInterceptors(PdfUploadInterceptor)
   @HttpCode(HttpStatus.OK)
   async uploadPdf(
     @Param('id', ParseIntPipe) lessonId: number,
