@@ -292,7 +292,7 @@ model Role {
 }
 model Category {
   id                   Int                   @id @default(autoincrement())
-	name                 String
+	name                 String                
   description          String?
   parentCategoryId     Int?
   parentCategory       Category?             @relation("ParentCategoryCategories", fields: [parentCategoryId], references: [id], onDelete: SetNull, onUpdate: NoAction)
