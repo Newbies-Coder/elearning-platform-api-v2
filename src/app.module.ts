@@ -22,6 +22,7 @@ import { LessonModule } from './routes/lesson/lesson.module'
 import { CouponModule } from './routes/coupon/coupon.module'
 import { CategoryModule } from './routes/category/category.module'
 import { QuizzModule } from './routes/quizz/quizz.module';
+import { HashtagModule } from './routes/hashtag/hashtag.module'
 
 @Module({
   imports: [
@@ -41,7 +42,8 @@ import { QuizzModule } from './routes/quizz/quizz.module';
     }),
     CouponModule,
     CategoryModule,
-    QuizzModule
+    QuizzModule,
+    HashtagModule
   ],
   controllers: [],
   providers: [

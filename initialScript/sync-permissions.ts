@@ -23,9 +23,9 @@ enum HTTPMethod {
 }
 
 enum RoleName {
-  Admin = 'Admin',
-  Seller = 'Seller',
-  Client = 'Client',
+  Admin = 'ADMIN',
+  Seller = 'SELLER',
+  Client = 'CLIENT',
 }
 
 interface Permission {
@@ -125,7 +125,7 @@ async function bootstrap() {
     })
   }
 
-  console.log(`🚀 Quét được ${permissions.length} permissions từ routes`)
+  console.log(`Quét được ${permissions.length} permissions từ routes`)
 
   // Permissions trong DB
   const permissionsInDb = await prisma.permission.findMany({ where: { deletedAt: null } })
