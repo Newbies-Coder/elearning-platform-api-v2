@@ -3,6 +3,7 @@ import { PrismaService } from 'src/shared/services/prisma.service'
 import { CreateHashtagBodyType, HashtagResponseType, UpdateHashtagBodyType } from './hashtag.model'
 import { HashtagAlreadyExistsException, HashtagNotFoundException } from './hashtag.error'
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
+import { Prisma } from '@prisma/client'
 
 export const HASHTAG_DEFAULT_SELECT = {
   id: true,
@@ -53,7 +54,7 @@ export class HashtagRepository {
 
   async update(id: number, data: UpdateHashtagBodyType, userId: number): Promise<HashtagResponseType> {
     await this.checkHashtagExists(id)
-    const updateData: any = { ...data }
+    const updateData: Partial<Prisma.HashtagUncheckedUpdateInput> = { ...data }
     if (data.name) updateData.normalizedName = data.name.toLowerCase().trim()
     return this.prismaService.hashtag.update({
       where: { id },
@@ -62,7 +63,7 @@ export class HashtagRepository {
   }
 
   async softDelete(id: number) {
-    await this.findById(id)
+    await this.checkHashtagExists(id)
     return this.prismaService.hashtag.update({
       where: { id },
       data: { deletedAt: new Date(), isDelete: true },

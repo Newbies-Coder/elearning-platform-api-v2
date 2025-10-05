@@ -1,6 +1,9 @@
 import z from 'zod'
 
-export const HashtagEntitySchema = z.object({
+const HASHTAG_NAME_MIN_LENGTH = 1
+const HASHTAG_NAME_MAX_LENGTH = 100
+
+export const HashtagNameSchema = z.object({
   id: z.number().int(),
   name: z.string(),
   normalizedName: z.string(),
@@ -12,8 +15,9 @@ export const HashtagEntitySchema = z.object({
   updatedById: z.number().nullable(),
 })
 
-export const HashtagPublicSchema = HashtagEntitySchema.omit({
+export const HashtagPublicSchema = HashtagNameSchema.omit({
   isDelete: true,
+  deletedAt: true,
   createdById: true,
   updatedById: true,
 })
@@ -22,9 +26,11 @@ export const CreateHashtagBodySchema = z
   .object({
     name: z
       .string()
-      .min(1, { message: 'Hashtag name is required' })
-      .max(100, { message: 'Name too long' })
-      .refine((val) => val.trim().length > 0, { message: 'Name cannot be blank' }),
+      .min(HASHTAG_NAME_MIN_LENGTH, { message: 'Hashtag name is required and must be at least 1 character' })
+      .max(HASHTAG_NAME_MAX_LENGTH, { message: `Hashtag name must be at most ${HASHTAG_NAME_MAX_LENGTH} characters` })
+      .refine((val) => val.trim().length > 0, { message: 'Hashtag name cannot be only whitespace' })
+      .refine((val) => !val.startsWith('#'), { message: 'Hashtag name should not start with "#"' })
+      .transform((val) => val.trim().toLowerCase()),
   })
   .strict()
 
@@ -43,7 +49,7 @@ export const GetHashtagsResponseSchema = z.object({
   }),
 })
 
-export type HashtagType = z.infer<typeof HashtagEntitySchema>
+export type HashtagType = z.infer<typeof HashtagNameSchema>
 export type HashtagResponseType = z.infer<typeof HashtagPublicSchema>
 export type CreateHashtagBodyType = z.infer<typeof CreateHashtagBodySchema>
 export type UpdateHashtagBodyType = z.infer<typeof UpdateHashtagBodySchema>
