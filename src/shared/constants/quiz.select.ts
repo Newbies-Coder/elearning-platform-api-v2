@@ -8,3 +8,12 @@ export const QUIZ_PUBLIC_SELECT = {
   createdAt: true,
   updatedAt: true,
 }
+export const QUIZ_QUESTION_PUBLIC_SELECT = {
+  id: true,
+  quizId: true,
+  content: true,
+  explanation: true,
+  questionOrder: true,
+  createdAt: true,
+  updatedAt: true,
+}
