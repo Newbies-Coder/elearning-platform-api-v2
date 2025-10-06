@@ -17,3 +17,4 @@ export const QUIZ_QUESTION_PUBLIC_SELECT = {
   createdAt: true,
   updatedAt: true,
 }
+
