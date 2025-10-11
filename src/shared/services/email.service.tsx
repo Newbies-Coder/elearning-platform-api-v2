@@ -296,4 +296,56 @@ export class EmailService {
       html,
     })
   }
+
+  async sendFeedbackReceivedEmail(args: { to: string; username?: string; title: string }) {
+    const subject = 'Elearning - Cảm ơn bạn đã gửi Feedback'
+    const username = args.username?.trim() || 'bạn'
+
+    const html = `
+    <!doctype html>
+    <html lang="vi">
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width,initial-scale=1" />
+      <title>${subject}</title>
+      <style>
+        body{background:#f6f7fb;margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,Arial,sans-serif;color:#111827}
+        .container{max-width:640px;margin:24px auto;padding:0 12px}
+        .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,.06)}
+        .header{background:#6D28D9;color:#fff;text-align:center;padding:16px 14px;font-weight:700}
+        .body{padding:22px 18px}
+        h1{font-size:18px;margin:0 0 10px}
+        p{font-size:14px;line-height:1.7;margin:0 0 12px;color:#374151}
+        .meta{font-size:12px;color:#6b7280;margin-top:8px}
+        .footer{font-size:12px;color:#9ca3af;text-align:center;margin-top:14px}
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="card">
+          <div class="header">Elearning</div>
+          <div class="body">
+            <h1>Cảm ơn ${username} đã gửi feedback!</h1>
+            <p>Chúng tôi đã nhận được phản hồi của bạn với tiêu đề:</p>
+            <p><b>${args.title}</b></p>
+            <p>Đội ngũ admin sẽ xem xét và phản hồi sớm nhất có thể. Bạn có thể trả lời lại email này nếu muốn bổ sung thông tin.</p>
+            <div class="meta">Thời gian: ${new Date().toLocaleString('vi-VN')}</div>
+          </div>
+        </div>
+        <div class="footer">© ${new Date().getFullYear()} Elearning</div>
+      </div>
+    </body>
+    </html>`
+
+    return this.transporter.sendMail({
+      from: { name: envConfig.otpEmailName, address: envConfig.otpEmail },
+      to: args.to,
+      subject,
+      html,
+    })
+  }
+
+  private escape(s: string) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  }
 }

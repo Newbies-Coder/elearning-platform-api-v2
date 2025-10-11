@@ -23,6 +23,7 @@ import { CouponModule } from './routes/coupon/coupon.module'
 import { CategoryModule } from './routes/category/category.module'
 import { QuizzModule } from './routes/quizz/quizz.module';
 import { HashtagModule } from './routes/hashtag/hashtag.module'
+import { FeedbackModule } from './routes/feedback/feedback.module'
 
 @Module({
   imports: [
@@ -43,7 +44,8 @@ import { HashtagModule } from './routes/hashtag/hashtag.module'
     CouponModule,
     CategoryModule,
     QuizzModule,
-    HashtagModule
+    HashtagModule,
+    FeedbackModule
   ],
   controllers: [],
   providers: [
@@ -61,7 +63,7 @@ import { HashtagModule } from './routes/hashtag/hashtag.module'
       provide: APP_GUARD,
       useClass: AuthenticationGuard,
     },
-    { provide: APP_GUARD, useClass: PermissionGuard },
+    // { provide: APP_GUARD, useClass: PermissionGuard },
     { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
     {
       provide: APP_FILTER,
