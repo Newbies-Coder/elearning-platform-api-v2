@@ -10,6 +10,13 @@ import {
   ListQuizQueryDTO,
   ListQuizResDTO,
   QuizPathParamsDTO,
+  QuizQuestionResDTO,
+  CreateQuizQuestionDTO,
+  ListQuizQuestionResDTO,
+  ListQuizQuestionQueryDTO,
+  UpdateQuizQuestionDTO,
+  ReorderQuizQuestionDTO,
+  QuizQuestionPathParamsDTO,
 } from './dto/quizz.dto'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { MessageResDTO } from 'src/shared/dto/response.dto'
@@ -19,7 +26,7 @@ import { QuizContext } from './quizz.repo'
 @Controller('course/:courseId/builder/modules/:moduleId/lessons/:lessonId/quizzes')
 export class QuizzController {
   constructor(private readonly service: QuizzService) {}
- // use context để gom param tránh DRy
+  // use context để gom param tránh DRy
   /**
    * API endpoint to create a quiz for a given lesson.
    *
@@ -119,8 +126,160 @@ export class QuizzController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @ZodSerializerDto(ListQuizResDTO)
-  listQuizzes(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO, @Query() query: ListQuizQueryDTO) {
+  listQuizzes(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizPathParamsDTO,
+    @Query() query: ListQuizQueryDTO,
+  ) {
     const ctx: QuizContext = { userId, ...params }
-    return this.service.listQuizzes(ctx, query)  // before return this.service.listQuizzes(userId, courseId, moduleId, lessonId, query)
+    return this.service.listQuizzes(ctx, query) // before return this.service.listQuizzes(userId, courseId, moduleId, lessonId, query)
+  }
+
+  // ================== QUIZ QUESTIONS ==================
+
+  /**
+   * API endpoint to create a new question for a quiz.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Validates request body using `CreateQuizQuestionDTO`.
+   * - Returns HTTP 201 (Created) on success.
+   * - The response is serialized using `QuizQuestionResDTO`.
+   *
+   * @param userId - ID of the authenticated user creating the question
+   * @param params - Path parameters including `courseId`, `moduleId`, `lessonId`, `quizId`
+   * @param body - Quiz question creation payload validated by `CreateQuizQuestionDTO`
+   * @returns The created quiz question, typed as `QuizQuestionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Post(':quizId/questions')
+  @HttpCode(HttpStatus.CREATED)
+  @ZodSerializerDto(QuizQuestionResDTO)
+  createQuestion(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizPathParamsDTO,
+    @Body() body: CreateQuizQuestionDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.createQuestion(ctx, body)
+  }
+
+  /**
+   * API endpoint to list all questions of a quiz with pagination.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Supports `skip`/`take` pagination via query parameters.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `ListQuizQuestionResDTO`.
+   *
+   * @param userId - ID of the authenticated user fetching quiz questions
+   * @param params - Path parameters including `courseId`, `moduleId`, `lessonId`, `quizId`
+   * @param query - Pagination query validated by `ListQuizQuestionQueryDTO`
+   * @returns A paginated list of quiz questions, typed as `ListQuizQuestionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Get(':quizId/questions')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(ListQuizQuestionResDTO)
+  listQuestions(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizPathParamsDTO,
+    @Query() query: ListQuizQuestionQueryDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.listQuestions(ctx, query)
+  }
+
+  /**
+   * API endpoint to update a quiz question.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Validates request body using `UpdateQuizQuestionDTO`.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `QuizQuestionResDTO`.
+   *
+   * @param userId - ID of the authenticated user updating the question
+   * @param params - Path parameters including `courseId`, `moduleId`, `lessonId`, `quizId`, `questionId`
+   * @param body - Quiz question update payload validated by `UpdateQuizQuestionDTO`
+   * @returns The updated quiz question, typed as `QuizQuestionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch(':quizId/questions/:questionId')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(QuizQuestionResDTO)
+  updateQuestion(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizQuestionPathParamsDTO,
+    @Body() body: UpdateQuizQuestionDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.updateQuestion(ctx, body)
+  }
+
+  /**
+   * API endpoint to reorder a quiz question within a quiz.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Validates request body using `ReorderQuizQuestionDTO`.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `QuizQuestionResDTO`.
+   *
+   * @param userId - ID of the authenticated user reordering the question
+   * @param params - Path parameters including `courseId`, `moduleId`, `lessonId`, `quizId`, `questionId`
+   * @param body - Reorder payload containing new order, validated by `ReorderQuizQuestionDTO`
+   * @returns The reordered quiz question, typed as `QuizQuestionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch(':quizId/questions/:questionId/reorder')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(QuizQuestionResDTO)
+  reorderQuestion(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizQuestionPathParamsDTO,
+    @Body() body: ReorderQuizQuestionDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.reorderQuestion(ctx, body)
+  }
+
+  /**
+   * API endpoint to soft delete a quiz question.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Performs a soft delete by setting `deletedAt` instead of removing from DB.
+   * - Returns HTTP 200 (OK) on success with a confirmation message.
+   * - The response is serialized using `MessageResDTO`.
+   *
+   * @param userId - ID of the authenticated user deleting the question
+   * @param params - Path parameters including `courseId`, `moduleId`, `lessonId`, `quizId`, `questionId`
+   * @returns A confirmation message, typed as `MessageResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Delete(':quizId/questions/:questionId')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(MessageResDTO)
+  deleteQuestion(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.deleteQuestion(ctx)
+  }
+
+  /**
+   * API endpoint to restore a soft-deleted quiz question.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Restores a question by setting `deletedAt` to null.
+   * - Returns HTTP 200 (OK) on success with a confirmation message.
+   * - The response is serialized using `MessageResDTO`.
+   *
+   * @param userId - ID of the authenticated user restoring the question
+   * @param params - Path parameters including `courseId`, `moduleId`, `lessonId`, `quizId`, `questionId`
+   * @returns A confirmation message, typed as `MessageResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch(':quizId/questions/:questionId/restore')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(MessageResDTO)
+  restoreQuestion(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.restoreQuestion(ctx)
   }
 }
