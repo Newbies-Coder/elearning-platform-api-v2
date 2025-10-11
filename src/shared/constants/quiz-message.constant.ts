@@ -26,3 +26,8 @@ export const QUIZ_ATTEMPT_MESSAGES = {
   DELETED: 'QuizAttempt.Deleted',
   RESTORED: 'QuizAttempt.Restored',
 }
+
+export const QUIZ_ANSWER_OPTION_MESSAGES = {
+  DELETED: 'QuizAnswerOption.Deleted',
+  RESTORED: 'QuizAnswerOption.Restored',
+}

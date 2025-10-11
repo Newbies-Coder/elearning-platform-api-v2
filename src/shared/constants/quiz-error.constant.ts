@@ -25,3 +25,4 @@ export const QuizAttemptNotFoundOrForbiddenException = new BadRequestException({
   message: 'Error.QuizAttemptNotFoundOrForbidden',
   path: 'quizAttempt',
 })
+
