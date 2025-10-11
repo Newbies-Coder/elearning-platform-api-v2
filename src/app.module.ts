@@ -61,7 +61,7 @@ import { HashtagModule } from './routes/hashtag/hashtag.module'
       provide: APP_GUARD,
       useClass: AuthenticationGuard,
     },
-    // { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
     { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
     {
       provide: APP_FILTER,
