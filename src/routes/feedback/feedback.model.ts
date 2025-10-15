@@ -1,12 +1,22 @@
 import { FeedbackStatus, FeedbackType } from 'src/shared/constants/feedback.constant'
 import z from 'zod'
 
+const TITLE_MIN_LENGTH = 1
+const CONTENT_MIN_LENGTH = 1
+
+// Reusable string validation
+const RequiredStringSchema = (field: string, min: number) =>
+  z
+    .string()
+    .min(min, { message: `${field} is required and must be at least ${min} character` })
+    .refine((val) => val.trim().length > 0, { message: `${field} cannot be only whitespace` })
+
 export const FeedbackSchema = z.object({
   id: z.number().int(),
   userId: z.number().int(),
   courseId: z.number().int().nullable().optional(),
-  title: z.string(),
-  content: z.string(),
+  title: RequiredStringSchema('Title', TITLE_MIN_LENGTH),
+  content: RequiredStringSchema('Content', CONTENT_MIN_LENGTH),
   feedbackType: z.nativeEnum(FeedbackType).optional(),
   status: z.nativeEnum(FeedbackStatus).optional(),
   createdAt: z.date(),
@@ -22,15 +32,19 @@ export const FeedbackPublicSchema = FeedbackSchema.omit({
   updatedById: true,
 })
 
+// Create input schema
+/** Schema for creating feedback, requires title/content. */
 export const CreateFeedbackBodySchema = z
   .object({
-    title: z.string().min(1),
-    content: z.string().min(1),
+    title: RequiredStringSchema('Title', TITLE_MIN_LENGTH),
+    content: RequiredStringSchema('Content', CONTENT_MIN_LENGTH),
     feedbackType: z.nativeEnum(FeedbackType).optional(),
     courseId: z.number().int().nullable().optional(),
   })
   .strict()
 
+// Admin query schema
+/** Schema for admin feedback query filters and pagination. */
 export const GetAdminFeedbackQuerySchema = z
   .object({
     status: z.nativeEnum(FeedbackStatus),
@@ -42,6 +56,8 @@ export const GetAdminFeedbackQuerySchema = z
   })
   .strict()
 
+// List response schema
+/** Schema for paginated feedbacks response. */
 export const GetFeedbacksResponseSchema = z.object({
   data: z.array(FeedbackPublicSchema),
   pagination: z.object({

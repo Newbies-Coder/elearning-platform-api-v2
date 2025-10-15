@@ -22,7 +22,7 @@ export const FEEDBACK_DEFAULT_SELECT = {
 export class FeedbackRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async ensureExists(id: number) {
+  private async checkFeedbackExists(id: number): Promise<void> {
     const find = await this.prisma.feedback.findFirst({
       where: { id, deletedAt: null },
       select: { id: true },
@@ -30,21 +30,35 @@ export class FeedbackRepository {
     if (!find) throw FeedbackNotFoundException
   }
 
+  /**
+   * Creates a new feedback.
+   * @param data - Validated input.
+   * @param userId - User ID.
+   * @returns Created feedback.
+   * @example await create({ title: 'Issue', content: 'Bug' }, 1);
+   */
   async create(data: CreateFeedbackBodyType, userId: number): Promise<FeedbackResponseType> {
     return this.prisma.feedback.create({
       data: {
         userId,
         title: data.title,
         content: data.content,
-        feedbackType: FeedbackType.General,
+        feedbackType: data.feedbackType ?? FeedbackType.General,
+        courseId: data.courseId ?? null,
         createdById: userId,
       },
       select: FEEDBACK_DEFAULT_SELECT,
     })
   }
 
+  /**
+   * Finds feedback by ID.
+   * @param id - Feedback ID.
+   * @returns Feedback.
+   * @throws FeedbackNotFoundException if not found.
+   */
   async findById(id: number): Promise<FeedbackResponseType> {
-    const feedback = await this.prisma.feedback.findFirst({
+    const feedback = await this.prisma.feedback.findUnique({
       where: { id, deletedAt: null },
       select: FEEDBACK_DEFAULT_SELECT,
     })
@@ -53,7 +67,7 @@ export class FeedbackRepository {
   }
 
   async softDelete(id: number, userId: number) {
-    await this.ensureExists(id)
+    await this.checkFeedbackExists(id)
     return this.prisma.feedback.update({
       where: { id },
       data: {
@@ -64,6 +78,13 @@ export class FeedbackRepository {
     })
   }
 
+  /**
+   * Lists feedbacks for admin with filters and pagination.
+   * @param q - Query filters.
+   * @param skip - Skip records.
+   * @param take - Take records.
+   * @returns Paginated result.
+   */
   async listForAdmin(
     q: GetAdminFeedbackQueryType,
     skip: number = PAGINATION.DEFAULT_SKIP,
@@ -71,13 +92,13 @@ export class FeedbackRepository {
   ) {
     const where: Prisma.FeedbackWhereInput = {
       deletedAt: null,
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.feedbackType ? { feedbackType: q.feedbackType } : {}),
-      ...(q.userId ? { userId: q.userId } : {}),
-      ...(q.courseId ? { courseId: q.courseId } : {}),
+      ...(q.status && { status: q.status }),
+      ...(q.feedbackType && { feedbackType: q.feedbackType }),
+      ...(q.userId && { userId: q.userId }),
+      ...(q.courseId && { courseId: q.courseId }),
     }
 
-    const [data, total] = await this.prisma.$transaction([
+    const [data, total] = await Promise.all([
       this.prisma.feedback.findMany({
         where,
         orderBy: { createdAt: 'desc' },
