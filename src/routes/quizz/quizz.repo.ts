@@ -508,7 +508,7 @@ export class QuizzRepository {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        // Lấy option hiện tại, đảm bảo thuộc đúng question & chưa bị xoá
+       // Get the current option, ensure it belongs to the correct question & has not been deleted
         const current = await tx.quizAnswerOption.findFirst({
           where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
           select: { id: true, optionOrder: true },
@@ -518,7 +518,7 @@ export class QuizzRepository {
           throw QuizAnswerOptionNotFoundOrForbiddenException
         }
 
-        // Hoán đổi / di chuyển thứ tự
+        // Swap / move order
         await swapOrMoveOptionOrder(
           tx,
           ctx.questionId!,
@@ -528,7 +528,7 @@ export class QuizzRepository {
           ctx.userId,
         )
 
-        // Lấy lại option sau khi cập nhật để trả về state mới
+        // Retrieve the option after updating to return the new state
         const result = await tx.quizAnswerOption.findUnique({
           where: { id: current.id },
           select: this.OPTION_PUBLIC_SELECT,
