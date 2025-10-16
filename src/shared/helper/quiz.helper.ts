@@ -1,17 +1,20 @@
 import { Prisma } from '@prisma/client'
 import { QuizContext } from 'src/routes/quizz/quizz.repo'
 import { QuizAnswerOptionNotFoundOrForbiddenException } from 'src/shared/constants/quiz-error.constant'
-
+const OPTION_SENTINEL_ORDER = 1_000_000_000
 /**
- * Fetches the current answer option by ID and questionId.
- * Throws QuizAnswerOptionNotFoundOrForbiddenException if not found.
+ * Gets current option or throws if not found/deleted.
+ * @param tx - Transaction client.
+ * @param ctx - Quiz context.
+ * @returns { id, optionOrder }
+ * @throws QuizAnswerOptionNotFoundException if not found.
  */
 export async function getCurrentOptionOrThrow(
   tx: Prisma.TransactionClient,
   ctx: QuizContext,
 ): Promise<{ id: number; optionOrder: number }> {
-  const current = await tx.quizAnswerOption.findFirst({
-    where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
+  const current = await tx.quizAnswerOption.findUnique({
+    where: { id: ctx.optionId!, deletedAt: null },
     select: { id: true, optionOrder: true },
   })
 
@@ -63,7 +66,7 @@ export async function swapOrMoveOptionOrder(
     // Temporarily move conflicting option far away (sentinel)
     await tx.quizAnswerOption.update({
       where: { id: conflict.id },
-      data: { optionOrder: 1_000_000_000 },
+      data:  this.OPTION_SENTINEL_ORDER ,
     })
 
     //  Move current option into the target position

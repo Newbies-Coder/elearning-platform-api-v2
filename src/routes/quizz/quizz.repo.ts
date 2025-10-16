@@ -114,6 +114,11 @@ export class QuizzRepository {
     }
   }
 
+  private async verifyAccess(ctx: QuizContext): Promise<void> {
+    await this.assertOwnership(ctx, 'quiz')
+    await this.ensureQuestionInQuiz(ctx)
+  }
+
   private async ensureQuestionInQuiz(ctx: QuizContext) {
     const { quizId, questionId } = ctx
     const found = await this.prisma.quizQuestion.findFirst({
@@ -421,8 +426,7 @@ export class QuizzRepository {
    * @returns Paginated list of quiz answer options
    */
   async listOptions(ctx: QuizContext, query: PaginationQueryType): Promise<ListQuizAnswerOptionResType> {
-    await this.assertOwnership(ctx, 'quiz')
-    await this.ensureQuestionInQuiz(ctx)
+    await this.verifyAccess(ctx)
 
     const where: Prisma.QuizAnswerOptionWhereInput = {
       questionId: ctx.questionId!,
@@ -455,8 +459,7 @@ export class QuizzRepository {
    * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist
    */
   async updateOption(ctx: QuizContext, payload: UpdateQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
-    await this.assertOwnership(ctx, 'quiz')
-    await this.ensureQuestionInQuiz(ctx)
+    await this.verifyAccess(ctx)
 
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -464,7 +467,7 @@ export class QuizzRepository {
         await getCurrentOptionOrThrow(tx, ctx)
 
         const updated = await tx.quizAnswerOption.update({
-          where: { id: ctx.optionId! },
+          where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
           data: {
             content: payload.content ?? undefined,
             isCorrect: payload.isCorrect ?? undefined,
@@ -501,14 +504,21 @@ export class QuizzRepository {
    * @throws QuizAnswerOptionNotFoundOrForbiddenException if not found
    */
   async reorderOption(ctx: QuizContext, payload: ReorderQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
-    await this.assertOwnership(ctx, 'quiz')
-    await this.ensureQuestionInQuiz(ctx)
+    await this.verifyAccess(ctx)
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        // Get current option info (throws if not found)
-        const current = await getCurrentOptionOrThrow(tx, ctx)
+        // Lấy option hiện tại, đảm bảo thuộc đúng question & chưa bị xoá
+        const current = await tx.quizAnswerOption.findFirst({
+          where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
+          select: { id: true, optionOrder: true },
+        })
 
+        if (!current) {
+          throw QuizAnswerOptionNotFoundOrForbiddenException
+        }
+
+        // Hoán đổi / di chuyển thứ tự
         await swapOrMoveOptionOrder(
           tx,
           ctx.questionId!,
@@ -518,12 +528,13 @@ export class QuizzRepository {
           ctx.userId,
         )
 
-        // Re-fetch the updated option to return new order state
+        // Lấy lại option sau khi cập nhật để trả về state mới
         const result = await tx.quizAnswerOption.findUnique({
           where: { id: current.id },
           select: this.OPTION_PUBLIC_SELECT,
         })
-        // do getCurrentOptionOrThrow() nên result definitely exists
+
+        // do vừa findUnique theo id nên chắc chắn tồn tại
         return result as QuizAnswerOptionResType
       })
     } catch (e) {
@@ -543,15 +554,12 @@ export class QuizzRepository {
    * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist
    */
   async deleteOption(ctx: QuizContext): Promise<{ message: string }> {
-    await this.assertOwnership(ctx, 'quiz')
-    await this.ensureQuestionInQuiz(ctx)
+    await this.verifyAccess(ctx)
 
-    const res = await this.prisma.quizAnswerOption.updateMany({
+    await this.prisma.quizAnswerOption.update({
       where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
       data: { deletedAt: new Date(), updatedById: ctx.userId },
     })
-    if (res.count === 0) throw QuizAnswerOptionNotFoundOrForbiddenException
-
     return { message: QUIZ_ANSWER_OPTION_MESSAGES.DELETED }
   }
 
@@ -563,8 +571,7 @@ export class QuizzRepository {
    * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist or is not deleted
    */
   async restoreOption(ctx: QuizContext): Promise<{ message: string }> {
-    await this.assertOwnership(ctx, 'quiz')
-    await this.ensureQuestionInQuiz(ctx)
+    await this.verifyAccess(ctx)
 
     const res = await this.prisma.quizAnswerOption.updateMany({
       where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: { not: null } },

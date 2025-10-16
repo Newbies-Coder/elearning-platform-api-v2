@@ -37,7 +37,7 @@ export const CreateQuizResponseSchema = CreateQuizInputSchema.pick({
 export const UpdateQuizInputSchema = CreateQuizInputSchema.partial()
   .strict()
   .refine((data) => Object.keys(data).length > 0, { message: 'At least one field must be provided for update' })
-  
+
 export const UpdateQuizResSchema = CreateQuizInputSchema.partial().extend({
   id: z.number(),
   lessonId: z.number().optional(),
@@ -126,18 +126,42 @@ export const QuizQuestionPathParamsSchema = z.object({
   questionId: z.coerce.number().int().positive(),
 })
 
+// QUIZ ANSWER OPTION
+const CONTENT_MIN_LENGTH = 1
+const OptionContentSchema = z
+  .string()
+  .min(CONTENT_MIN_LENGTH, { message: 'Content is required and must be at least 1 character' })
+  .trim()
+  .refine((val) => val.length > 0, { message: 'Content cannot be only whitespace' })
+// Create input schema
+/** Schema for creating quiz answer option, requires content and order. */
+export const CreateQuizAnswerOptionInputSchema = z
+  .object({
+    content: OptionContentSchema,
+    isCorrect: z.boolean().optional().default(false),
+    optionOrder: z.coerce.number().int().nonnegative({ message: 'Option order must be non-negative integer' }),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    // Example: Additional check if needed
+    if (data.isCorrect && data.content.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Correct option content must be at least 5 characters',
+        path: ['content'],
+      })
+    }
+  })
 
-// QUIZ ANSWER OPTION 
-export const CreateQuizAnswerOptionInputSchema = z.object({
-  content: z.string().min(1, { message: 'Content is required' }).trim(),
-  isCorrect: z.boolean().optional().default(false),
-  optionOrder: z.coerce.number().int().nonnegative(),
-}).strict()
-
-export const UpdateQuizAnswerOptionInputSchema = z.object({
-  content: z.string().min(1).trim().optional(),
-  isCorrect: z.boolean().optional(),
-}).strict()
+// Update input schema
+/** Schema for updating quiz answer option, at least one field required. */
+export const UpdateQuizAnswerOptionInputSchema = z
+  .object({
+    content: OptionContentSchema.optional(),
+    isCorrect: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, { message: 'At least one field must be provided for update' })
 
 export const ReorderQuizAnswerOptionInputSchema = z.object({
   optionOrder: z.coerce.number().int().nonnegative(),
@@ -167,7 +191,6 @@ export const QuizOptionPathParamsSchema = z.object({
   questionId: z.coerce.number().int().positive(),
   optionId: z.coerce.number().int().positive(),
 })
-
 
 export type CreateQuizType = z.infer<typeof CreateQuizInputSchema>
 export type CreateQuizResType = z.infer<typeof CreateQuizResponseSchema>
