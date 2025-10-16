@@ -12,16 +12,31 @@ import {
   UpdateQuizQuestionType,
   ListQuizQuestionResType,
   ReorderQuizQuestionType,
+  CreateQuizAnswerOptionType,
+  QuizAnswerOptionResType,
+  ListQuizAnswerOptionResType,
+  UpdateQuizAnswerOptionType,
+  ReorderQuizAnswerOptionType,
 } from './quiz.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 import { LessonNotFoundOrForbiddenException } from 'src/shared/constants/lesson-error.constant'
-import { QuizNotFoundOrForbiddenException } from 'src/shared/constants/quiz-error.constant'
-import { QUIZ_MESSAGES } from 'src/shared/constants/quiz-message.constant'
+import {
+  QuizAnswerOptionNotFoundOrForbiddenException,
+  QuizNotFoundOrForbiddenException,
+  QuizQuestionNotFoundOrForbiddenException,
+} from 'src/shared/constants/quiz-error.constant'
+import { QUIZ_ANSWER_OPTION_MESSAGES, QUIZ_MESSAGES } from 'src/shared/constants/quiz-message.constant'
 import { QUIZ_PUBLIC_SELECT, QUIZ_QUESTION_PUBLIC_SELECT } from 'src/shared/constants/quiz.select'
 
 import { QUIZ_QUESTION_MESSAGES } from 'src/shared/constants/quiz-question-success.constant'
 import { QuizQuestionNotFoundException } from 'src/shared/constants/quiz-question-error.constant'
-
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library'
+import {
+  getCurrentOptionOrThrow,
+  shiftOrdersOnInsert,
+  swapOrMoveOptionOrder,
+  enforceSingleChoice,
+} from '../../shared/helper/quiz.helper'
 /**
  * Shared context object for quiz operations.
  * - quizId is optional (not needed for create/list).
@@ -33,6 +48,7 @@ export interface QuizContext {
   lessonId: number
   quizId?: number
   questionId?: number
+  optionId?: number
 }
 
 @Injectable()
@@ -43,6 +59,15 @@ export class QuizzRepository {
     private readonly prisma: PrismaService,
     private readonly validation: ValidationService,
   ) {}
+  private readonly OPTION_PUBLIC_SELECT = {
+    id: true,
+    questionId: true,
+    content: true,
+    isCorrect: true,
+    optionOrder: true,
+    createdAt: true,
+    updatedAt: true,
+  } as const
   /**
    * Ensures that the given user owns the target entity (lesson or quiz).
    */
@@ -89,6 +114,19 @@ export class QuizzRepository {
     }
   }
 
+  private async verifyAccess(ctx: QuizContext): Promise<void> {
+    await this.assertOwnership(ctx, 'quiz')
+    await this.ensureQuestionInQuiz(ctx)
+  }
+
+  private async ensureQuestionInQuiz(ctx: QuizContext) {
+    const { quizId, questionId } = ctx
+    const found = await this.prisma.quizQuestion.findFirst({
+      where: { id: questionId, quizId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!found) throw QuizQuestionNotFoundOrForbiddenException
+  }
   /**
    * Creates a new quiz.
    * @param ctx - Quiz context.
@@ -183,7 +221,7 @@ export class QuizzRepository {
   }
 
   // ========== QUIZ QUESTION ==========
-  
+
   /**
    * Create a new quiz question with the next order number.
    *
@@ -194,7 +232,7 @@ export class QuizzRepository {
   async createQuestion(ctx: QuizContext, payload: CreateQuizQuestionType): Promise<QuizQuestionResType> {
     await this.assertOwnership(ctx, 'quiz')
 
-     // Find the current max order of existing questions
+    // Find the current max order of existing questions
     const maxOrder = await this.prisma.quizQuestion.aggregate({
       where: { quizId: ctx.quizId, deletedAt: null },
       _max: { questionOrder: true },
@@ -241,7 +279,7 @@ export class QuizzRepository {
     }
   }
 
-    /**
+  /**
    * Soft delete a quiz question (set deletedAt).
    *
    * @param ctx - Quiz context
@@ -259,7 +297,6 @@ export class QuizzRepository {
     return { message: QUIZ_QUESTION_MESSAGES.DELETED }
   }
 
-  
   /**
    * Restore a soft-deleted quiz question (set deletedAt to null).
    *
@@ -278,7 +315,7 @@ export class QuizzRepository {
     return { message: QUIZ_QUESTION_MESSAGES.RESTORED }
   }
 
-    /**
+  /**
    * List questions of a quiz with pagination.
    *
    * @param ctx - Quiz context
@@ -293,7 +330,7 @@ export class QuizzRepository {
     const [items, total] = await Promise.all([
       this.prisma.quizQuestion.findMany({
         where,
-        orderBy: { questionOrder: 'asc' },// Always order questions ascending
+        orderBy: { questionOrder: 'asc' }, // Always order questions ascending
         skip: query.skip,
         take: query.take,
         select: QUIZ_QUESTION_PUBLIC_SELECT,
@@ -304,7 +341,7 @@ export class QuizzRepository {
     return { items, total, skip: query.skip, take: query.take }
   }
 
-    /**
+  /**
    * Reorder a quiz question by updating its order value.
    *
    * @param ctx - Quiz context
@@ -331,5 +368,217 @@ export class QuizzRepository {
       }
       throw error
     }
+  }
+
+  // QUIZ ANSWER OPTIONS
+
+  /**
+   * Create a new answer option for a quiz question.
+   *
+   * Automatically shifts existing option orders to avoid duplicates.
+   * If `isCorrect` is true, it enforces single-choice behavior (unsets others).
+   *
+   * @param ctx - Quiz context (user, course, lesson, quiz, question)
+   * @param payload - Option data (content, isCorrect, optionOrder)
+   * @returns The created quiz answer option
+   */
+  async createOption(ctx: QuizContext, payload: CreateQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
+    await this.assertOwnership(ctx, 'quiz')
+    await this.ensureQuestionInQuiz(ctx)
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // Shift orders of existing options to prevent duplicate order numbers
+        await shiftOrdersOnInsert(tx, ctx.questionId!, payload.optionOrder)
+
+        const created = await tx.quizAnswerOption.create({
+          data: {
+            questionId: ctx.questionId!,
+            content: payload.content,
+            isCorrect: !!payload.isCorrect,
+            optionOrder: payload.optionOrder,
+            createdById: ctx.userId,
+          },
+          select: this.OPTION_PUBLIC_SELECT,
+        })
+        // Enforce single-choice: if this one is true, set others to false
+        if (payload.isCorrect) {
+          await enforceSingleChoice(tx, ctx.questionId!, created.id)
+        }
+
+        // Prisma select ensures typing here already matches QuizAnswerOptionResType
+        return created
+      })
+    } catch (e) {
+      if (e instanceof PrismaClientKnownRequestError) {
+        if (e.code === 'P2003') throw QuizQuestionNotFoundOrForbiddenException // FK
+        if (e.code === 'P2025') throw QuizAnswerOptionNotFoundOrForbiddenException // generic not-found
+      }
+      throw e
+    }
+  }
+
+  /**
+   * List all answer options for a given quiz question.
+   *
+   * @param ctx - Quiz context (user, course, lesson, quiz, question)
+   * @param query - Pagination params (skip, take)
+   * @returns Paginated list of quiz answer options
+   */
+  async listOptions(ctx: QuizContext, query: PaginationQueryType): Promise<ListQuizAnswerOptionResType> {
+    await this.verifyAccess(ctx)
+
+    const where: Prisma.QuizAnswerOptionWhereInput = {
+      questionId: ctx.questionId!,
+      deletedAt: null,
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.quizAnswerOption.findMany({
+        where,
+        orderBy: { optionOrder: 'asc' }, // sọt
+        skip: query.skip,
+        take: query.take,
+        select: this.OPTION_PUBLIC_SELECT,
+      }),
+      this.prisma.quizAnswerOption.count({ where }),
+    ])
+
+    return { items, total, skip: query.skip, take: query.take }
+  }
+
+  /**
+   * Update an existing quiz answer option.
+   *
+   * Supports partial updates (e.g. content or isCorrect).
+   * Enforces single-choice rule if `isCorrect` is changed to true.
+   *
+   * @param ctx - Quiz context
+   * @param payload - Fields to update
+   * @returns The updated quiz answer option
+   * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist
+   */
+  async updateOption(ctx: QuizContext, payload: UpdateQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
+    await this.verifyAccess(ctx)
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // làm đảm bảo tồn tại
+        await getCurrentOptionOrThrow(tx, ctx)
+
+        const updated = await tx.quizAnswerOption.update({
+          where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
+          data: {
+            content: payload.content ?? undefined,
+            isCorrect: payload.isCorrect ?? undefined,
+            updatedById: ctx.userId,
+          },
+          select: this.OPTION_PUBLIC_SELECT,
+        })
+
+        // Enforce single-choice if this option is now set as correct
+        if (payload.isCorrect === true) {
+          await enforceSingleChoice(tx, ctx.questionId!, updated.id)
+        }
+
+        return updated
+      })
+    } catch (e) {
+      if (e instanceof PrismaClientKnownRequestError) {
+        if (e.code === 'P2003') throw QuizQuestionNotFoundOrForbiddenException
+        if (e.code === 'P2025') throw QuizAnswerOptionNotFoundOrForbiddenException
+      }
+      throw e
+    }
+  }
+
+  /**
+   * Reorder an answer option by updating its order number.
+   *
+   * If the target order already exists, the two options swap places.
+   * Otherwise, the option simply moves to the new order.
+   *
+   * @param ctx - Quiz context
+   * @param payload - Contains new option order
+   * @returns The updated answer option
+   * @throws QuizAnswerOptionNotFoundOrForbiddenException if not found
+   */
+  async reorderOption(ctx: QuizContext, payload: ReorderQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
+    await this.verifyAccess(ctx)
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+       // Get the current option, ensure it belongs to the correct question & has not been deleted
+        const current = await tx.quizAnswerOption.findFirst({
+          where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
+          select: { id: true, optionOrder: true },
+        })
+
+        if (!current) {
+          throw QuizAnswerOptionNotFoundOrForbiddenException
+        }
+
+        // Swap / move order
+        await swapOrMoveOptionOrder(
+          tx,
+          ctx.questionId!,
+          current.id,
+          current.optionOrder,
+          payload.optionOrder,
+          ctx.userId,
+        )
+
+        // Retrieve the option after updating to return the new state
+        const result = await tx.quizAnswerOption.findUnique({
+          where: { id: current.id },
+          select: this.OPTION_PUBLIC_SELECT,
+        })
+
+        // do vừa findUnique theo id nên chắc chắn tồn tại
+        return result as QuizAnswerOptionResType
+      })
+    } catch (e) {
+      if (e instanceof PrismaClientKnownRequestError) {
+        if (e.code === 'P2003') throw QuizQuestionNotFoundOrForbiddenException
+        if (e.code === 'P2025') throw QuizAnswerOptionNotFoundOrForbiddenException
+      }
+      throw e
+    }
+  }
+
+  /**
+   * Soft delete an answer option (marks deletedAt, doesn't remove permanently).
+   *
+   * @param ctx - Quiz context
+   * @returns Success message
+   * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist
+   */
+  async deleteOption(ctx: QuizContext): Promise<{ message: string }> {
+    await this.verifyAccess(ctx)
+
+    await this.prisma.quizAnswerOption.update({
+      where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
+      data: { deletedAt: new Date(), updatedById: ctx.userId },
+    })
+    return { message: QUIZ_ANSWER_OPTION_MESSAGES.DELETED }
+  }
+
+  /**
+   * Restore a previously soft-deleted answer option.
+   *
+   * @param ctx - Quiz context
+   * @returns Success message
+   * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist or is not deleted
+   */
+  async restoreOption(ctx: QuizContext): Promise<{ message: string }> {
+    await this.verifyAccess(ctx)
+
+    const res = await this.prisma.quizAnswerOption.updateMany({
+      where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: { not: null } },
+      data: { deletedAt: null, updatedById: ctx.userId },
+    })
+    if (res.count === 0) throw QuizAnswerOptionNotFoundOrForbiddenException
+
+    return { message: QUIZ_ANSWER_OPTION_MESSAGES.RESTORED }
   }
 }

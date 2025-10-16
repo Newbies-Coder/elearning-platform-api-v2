@@ -37,7 +37,7 @@ export const CreateQuizResponseSchema = CreateQuizInputSchema.pick({
 export const UpdateQuizInputSchema = CreateQuizInputSchema.partial()
   .strict()
   .refine((data) => Object.keys(data).length > 0, { message: 'At least one field must be provided for update' })
-  
+
 export const UpdateQuizResSchema = CreateQuizInputSchema.partial().extend({
   id: z.number(),
   lessonId: z.number().optional(),
@@ -126,6 +126,72 @@ export const QuizQuestionPathParamsSchema = z.object({
   questionId: z.coerce.number().int().positive(),
 })
 
+// QUIZ ANSWER OPTION
+const CONTENT_MIN_LENGTH = 1
+const OptionContentSchema = z
+  .string()
+  .min(CONTENT_MIN_LENGTH, { message: 'Content is required and must be at least 1 character' })
+  .trim()
+  .refine((val) => val.length > 0, { message: 'Content cannot be only whitespace' })
+// Create input schema
+/** Schema for creating quiz answer option, requires content and order. */
+export const CreateQuizAnswerOptionInputSchema = z
+  .object({
+    content: OptionContentSchema,
+    isCorrect: z.boolean().optional().default(false),
+    optionOrder: z.coerce.number().int().nonnegative({ message: 'Option order must be non-negative integer' }),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    // Example: Additional check if needed
+    if (data.isCorrect && data.content.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Correct option content must be at least 5 characters',
+        path: ['content'],
+      })
+    }
+  })
+
+// Update input schema
+/** Schema for updating quiz answer option, at least one field required. */
+export const UpdateQuizAnswerOptionInputSchema = z
+  .object({
+    content: OptionContentSchema.optional(),
+    isCorrect: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, { message: 'At least one field must be provided for update' })
+
+export const ReorderQuizAnswerOptionInputSchema = z.object({
+  optionOrder: z.coerce.number().int().nonnegative(),
+})
+
+export const QuizAnswerOptionResponseSchema = z.object({
+  id: z.number(),
+  questionId: z.number(),
+  content: z.string(),
+  isCorrect: z.boolean(),
+  optionOrder: z.number().int(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+})
+
+export const ListQuizAnswerOptionQuerySchema = PaginationQuerySchema
+
+export const ListQuizAnswerOptionResSchema = PaginationResBaseSchema.extend({
+  items: z.array(QuizAnswerOptionResponseSchema),
+})
+
+export const QuizOptionPathParamsSchema = z.object({
+  courseId: z.coerce.number().int().positive(),
+  moduleId: z.coerce.number().int().positive(),
+  lessonId: z.coerce.number().int().positive(),
+  quizId: z.coerce.number().int().positive(),
+  questionId: z.coerce.number().int().positive(),
+  optionId: z.coerce.number().int().positive(),
+})
+
 export type CreateQuizType = z.infer<typeof CreateQuizInputSchema>
 export type CreateQuizResType = z.infer<typeof CreateQuizResponseSchema>
 export type UpdateQuizType = z.infer<typeof UpdateQuizInputSchema>
@@ -140,3 +206,11 @@ export type QuizQuestionResType = z.infer<typeof QuizQuestionResponseSchema>
 export type UpdateQuizQuestionType = z.infer<typeof UpdateQuizQuestionInputSchema>
 export type ReorderQuizQuestionType = z.infer<typeof ReorderQuizQuestionInputSchema>
 export type ListQuizQuestionResType = z.infer<typeof ListQuizQuestionResSchema>
+
+// QUIZ ANSWER
+export type CreateQuizAnswerOptionType = z.infer<typeof CreateQuizAnswerOptionInputSchema>
+export type UpdateQuizAnswerOptionType = z.infer<typeof UpdateQuizAnswerOptionInputSchema>
+export type ReorderQuizAnswerOptionType = z.infer<typeof ReorderQuizAnswerOptionInputSchema>
+export type QuizAnswerOptionResType = z.infer<typeof QuizAnswerOptionResponseSchema>
+export type ListQuizAnswerOptionResType = z.infer<typeof ListQuizAnswerOptionResSchema>
+export type QuizOptionPathParamsType = z.infer<typeof QuizOptionPathParamsSchema>

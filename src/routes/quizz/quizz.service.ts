@@ -10,6 +10,11 @@ import {
   UpdateQuizQuestionType,
   ReorderQuizQuestionType,
   ListQuizQuestionResType,
+  CreateQuizAnswerOptionType,
+  QuizAnswerOptionResType,
+  ListQuizAnswerOptionResType,
+  UpdateQuizAnswerOptionType,
+  ReorderQuizAnswerOptionType,
 } from './quiz.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 
@@ -162,5 +167,97 @@ export class QuizzService {
    */
   reorderQuestion(ctx: QuizContext, payload: ReorderQuizQuestionType): Promise<QuizQuestionResType> {
     return this.repo.reorderQuestion(ctx, payload)
+  }
+  // AnswerOption 
+
+  /**
+   * Create a new answer option under a quiz question.
+   *
+   * - Delegates to `QuizzRepository.createOption`.
+   * - Shifts existing options if needed to avoid duplicate order.
+   * - Enforces single-choice rule if `isCorrect` is true.
+   *
+   * @param ctx - Quiz context (userId, courseId, moduleId, lessonId, quizId, questionId)
+   * @param dto - Creation payload (`CreateQuizAnswerOptionType`)
+   * @returns The created quiz answer option
+   * @throws QuizQuestionNotFoundOrForbiddenException if the parent question doesn't exist
+   * @throws QuizAnswerOptionNotFoundOrForbiddenException on DB constraint violation
+   */
+  createOption(ctx: QuizContext, dto: CreateQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
+    return this.repo.createOption(ctx, dto)
+  }
+
+  /**
+   * List all answer options for a quiz question.
+   *
+   * - Delegates to `QuizzRepository.listOptions`.
+   * - Supports pagination and sorts by `optionOrder`.
+   *
+   * @param ctx - Quiz context (userId, courseId, moduleId, lessonId, quizId, questionId)
+   * @param query - Pagination payload (`PaginationQueryType`)
+   * @returns Paginated list of quiz answer options
+   * @throws QuizQuestionNotFoundOrForbiddenException if the parent question doesn't exist
+   */
+  listOptions(ctx: QuizContext, query: PaginationQueryType): Promise<ListQuizAnswerOptionResType> {
+    return this.repo.listOptions(ctx, query)
+  }
+
+  /**
+   * Update an existing answer option.
+   *
+   * - Delegates to `QuizzRepository.updateOption`.
+   * - Supports partial updates (content, isCorrect).
+   * - Enforces single-choice rule if `isCorrect` set to true.
+   *
+   * @param ctx - Quiz context (userId, courseId, moduleId, lessonId, quizId, questionId, optionId)
+   * @param dto - Update payload (`UpdateQuizAnswerOptionType`)
+   * @returns The updated quiz answer option
+   * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist
+   */
+  updateOption(ctx: QuizContext, dto: UpdateQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
+    return this.repo.updateOption(ctx, dto)
+  }
+
+  /**
+ * Reorder a quiz answer option within its question.
+ *
+ * - Delegates to `QuizzRepository.reorderOption`.
+ * - Updates `optionOrder`, swapping if target position is occupied.
+ *
+ * @param ctx - Quiz context (userId, courseId, moduleId, lessonId, quizId, questionId, optionId)
+ * @param dto - Reorder payload (`ReorderQuizAnswerOptionType`)
+ * @returns The updated quiz answer option with new order
+ * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist
+ */
+  reorderOption(ctx: QuizContext, dto: ReorderQuizAnswerOptionType): Promise<QuizAnswerOptionResType> {
+    return this.repo.reorderOption(ctx, dto)
+  }
+
+  /**
+ * Soft delete a quiz answer option.
+ *
+ * - Delegates to `QuizzRepository.deleteOption`.
+ * - Marks `deletedAt` timestamp instead of hard deleting.
+ *
+ * @param ctx - Quiz context (userId, courseId, moduleId, lessonId, quizId, questionId, optionId)
+ * @returns A success message after deletion
+ * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist
+ */
+  deleteOption(ctx: QuizContext): Promise<{ message: string }> {
+    return this.repo.deleteOption(ctx)
+  }
+
+  /**
+ * Restore a previously soft-deleted quiz answer option.
+ *
+ * - Delegates to `QuizzRepository.restoreOption`.
+ * - Clears the `deletedAt` field to make the option active again.
+ *
+ * @param ctx - Quiz context (userId, courseId, moduleId, lessonId, quizId, questionId, optionId)
+ * @returns A success message after restoration
+ * @throws QuizAnswerOptionNotFoundOrForbiddenException if the option doesn't exist or is not deleted
+ */
+  restoreOption(ctx: QuizContext): Promise<{ message: string }> {
+    return this.repo.restoreOption(ctx)
   }
 }

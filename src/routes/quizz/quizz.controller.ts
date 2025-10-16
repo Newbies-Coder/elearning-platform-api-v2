@@ -17,6 +17,13 @@ import {
   UpdateQuizQuestionDTO,
   ReorderQuizQuestionDTO,
   QuizQuestionPathParamsDTO,
+  QuizAnswerOptionResDTO,
+  CreateQuizAnswerOptionDTO,
+  ListQuizAnswerOptionResDTO,
+  ListQuizAnswerOptionQueryDTO,
+  QuizOptionPathParamsDTO,
+  UpdateQuizAnswerOptionDTO,
+  ReorderQuizAnswerOptionDTO,
 } from './dto/quizz.dto'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { MessageResDTO } from 'src/shared/dto/response.dto'
@@ -281,5 +288,151 @@ export class QuizzController {
   restoreQuestion(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.restoreQuestion(ctx)
+  }
+
+  //QUIZ ANSWER OPTIONS
+
+  /**
+   * API endpoint to create a new answer option for a quiz question.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Validates request body using `CreateQuizAnswerOptionDTO`.
+   * - Returns HTTP 201 (Created) on success.
+   * - The response is serialized using `QuizAnswerOptionResDTO`.
+   *
+   * @param userId - ID of the authenticated user creating the option
+   * @param params - Path parameters including `quizId` and `questionId`
+   * @param body - Creation payload validated by `CreateQuizAnswerOptionDTO`
+   * @returns The created quiz answer option, typed as `QuizAnswerOptionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Post(':quizId/questions/:questionId/options')
+  @HttpCode(HttpStatus.CREATED)
+  @ZodSerializerDto(QuizAnswerOptionResDTO)
+  createOption(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizQuestionPathParamsDTO,
+    @Body() body: CreateQuizAnswerOptionDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.createOption(ctx, body)
+  }
+
+  /**
+   * API endpoint to list all answer options for a quiz question.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Supports pagination and query validation via `ListQuizAnswerOptionQueryDTO`.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `ListQuizAnswerOptionResDTO`.
+   *
+   * @param userId - ID of the authenticated user listing the options
+   * @param params - Path parameters including `quizId` and `questionId`
+   * @param query - Query parameters for pagination (`skip`, `take`)
+   * @returns Paginated list of quiz answer options, typed as `ListQuizAnswerOptionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Get(':quizId/questions/:questionId/options')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(ListQuizAnswerOptionResDTO)
+  listOptions(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizQuestionPathParamsDTO,
+    @Query() query: ListQuizAnswerOptionQueryDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.listOptions(ctx, query)
+  }
+
+  /**
+   * API endpoint to update an existing answer option.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Validates request body using `UpdateQuizAnswerOptionDTO`.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `QuizAnswerOptionResDTO`.
+   *
+   * @param userId - ID of the authenticated user updating the option
+   * @param params - Path parameters including `quizId`, `questionId`, and `optionId`
+   * @param body - Update payload validated by `UpdateQuizAnswerOptionDTO`
+   * @returns The updated quiz answer option, typed as `QuizAnswerOptionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch(':quizId/questions/:questionId/options/:optionId')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(QuizAnswerOptionResDTO)
+  updateOption(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizOptionPathParamsDTO,
+    @Body() body: UpdateQuizAnswerOptionDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.updateOption(ctx, body)
+  }
+
+  /**
+   * API endpoint to reorder an answer option within a quiz question.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Validates request body using `ReorderQuizAnswerOptionDTO`.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `QuizAnswerOptionResDTO`.
+   *
+   * @param userId - ID of the authenticated user reordering the option
+   * @param params - Path parameters including `quizId`, `questionId`, and `optionId`
+   * @param body - Reorder payload validated by `ReorderQuizAnswerOptionDTO`
+   * @returns The reordered quiz answer option, typed as `QuizAnswerOptionResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch(':quizId/questions/:questionId/options/:optionId/reorder')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(QuizAnswerOptionResDTO)
+  reorderOption(
+    @ActiveUser('userId') userId: number,
+    @Param() params: QuizOptionPathParamsDTO,
+    @Body() body: ReorderQuizAnswerOptionDTO,
+  ) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.reorderOption(ctx, body)
+  }
+
+  /**
+   * API endpoint to soft delete a quiz answer option.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `MessageResDTO`.
+   *
+   * @param userId - ID of the authenticated user deleting the option
+   * @param params - Path parameters including `quizId`, `questionId`, and `optionId`
+   * @returns A success message, typed as `MessageResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Delete(':quizId/questions/:questionId/options/:optionId')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(MessageResDTO)
+  deleteOption(@ActiveUser('userId') userId: number, @Param() params: QuizOptionPathParamsDTO) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.deleteOption(ctx)
+  }
+
+  /**
+   * API endpoint to restore a previously soft-deleted quiz answer option.
+   *
+   * - Requires authentication via Bearer token or API Key (OR condition).
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `MessageResDTO`.
+   *
+   * @param userId - ID of the authenticated user restoring the option
+   * @param params - Path parameters including `quizId`, `questionId`, and `optionId`
+   * @returns A success message, typed as `MessageResDTO`
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Patch(':quizId/questions/:questionId/options/:optionId/restore')
+  @HttpCode(HttpStatus.OK)
+  @ZodSerializerDto(MessageResDTO)
+  restoreOption(@ActiveUser('userId') userId: number, @Param() params: QuizOptionPathParamsDTO) {
+    const ctx: QuizContext = { userId, ...params }
+    return this.service.restoreOption(ctx)
   }
 }
