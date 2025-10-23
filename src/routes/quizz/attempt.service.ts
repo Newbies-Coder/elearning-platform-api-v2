@@ -1,0 +1,93 @@
+import { Injectable } from '@nestjs/common'
+import { QuizAttemptRepository, AttemptContext } from './attempt.repo'
+import {
+  QuizAttemptResType,
+  ListQuizAttemptResType,
+  SaveQuizAnswerType,
+  QuizAttemptQuestionsResType,
+} from './quiz.model'
+import { PaginationQueryType } from 'src/shared/models/pagination.model'
+
+@Injectable()
+export class QuizAttemptService {
+  constructor(private readonly repo: QuizAttemptRepository) {}
+
+  /**
+   * Start a new attempt under a quiz.
+   *
+   * - Delegates to `QuizAttemptRepository.startAttempt`.
+   * - Initializes score=0 and completedAt=null.
+   *
+   * @param ctx - Attempt context (userId, courseId, moduleId, lessonId, quizId)
+   * @returns Created attempt (`QuizAttemptResType`)
+   */
+  startAttempt(ctx: AttemptContext): Promise<QuizAttemptResType> {
+    return this.repo.startAttempt(ctx)
+  }
+
+  /**
+   * Save (upsert) a single answer for a question within an attempt.
+   *
+   * - Delegates to `QuizAttemptRepository.saveAnswer`.
+   * - Only allowed when attempt is not submitted.
+   *
+   * @param ctx - Attempt context (userId, attemptId)
+   * @param payload - `{ questionId, answerOptionId }`
+   * @returns Minimal info (e.g., created answer id)
+   */
+  saveAnswer(ctx: AttemptContext, payload: SaveQuizAnswerType): Promise<{ id: number }> {
+    return this.repo.saveAnswer(ctx, payload)
+  }
+
+  /**
+   * Submit an attempt and compute the final score.
+   *
+   * - Delegates to `QuizAttemptRepository.submitAttempt`.
+   * - Score = correctCount / totalQuestions * 100 (2 decimals), clamp [0..100].
+   *
+   * @param ctx - Attempt context (userId, attemptId)
+   * @returns Updated attempt (`QuizAttemptResType`)
+   */
+  submitAttempt(ctx: AttemptContext): Promise<QuizAttemptResType> {
+    return this.repo.submitAttempt(ctx)
+  }
+
+  /**
+   * Get details of my attempt.
+   *
+   * - Delegates to `QuizAttemptRepository.getAttempt`.
+   *
+   * @param ctx - Attempt context (userId, attemptId)
+   * @returns Attempt detail (`QuizAttemptResType`)
+   */
+  getAttempt(ctx: AttemptContext): Promise<QuizAttemptResType> {
+    return this.repo.getAttempt(ctx)
+  }
+
+  /**
+   * List attempts of a quiz (for teacher/admin; enforce role in guards).
+   *
+   * - Delegates to `QuizAttemptRepository.listAttemptsByQuiz`.
+   * - Supports pagination via `PaginationQueryType`.
+   *
+   * @param ctx - Attempt context (userId, courseId, moduleId, lessonId, quizId)
+   * @param query - `{ skip, take }`
+   * @returns Paginated attempts (`ListQuizAttemptResType`)
+   */
+  listAttemptsByQuiz(ctx: AttemptContext, query: PaginationQueryType): Promise<ListQuizAttemptResType> {
+    return this.repo.listAttemptsByQuiz(ctx, query)
+  }
+
+  /**
+   * (Optional) Get questions and currently selected answers for an attempt.
+   *
+   * - Delegates to `QuizAttemptRepository.getAttemptQuestions`.
+   * - Does NOT expose which option is correct.
+   *
+   * @param ctx - Attempt context (userId, attemptId)
+   * @returns Array of question view models ready for UI
+   */
+  getAttemptQuestions(ctx: AttemptContext): Promise<QuizAttemptQuestionsResType['items']> {
+    return this.repo.getAttemptQuestions(ctx)
+  }
+}

@@ -1,10 +1,13 @@
-import { Module } from '@nestjs/common';
-import { QuizzService } from './quizz.service';
-import { QuizzController } from './quizz.controller';
-import { QuizzRepository } from './quizz.repo';
+import { Module } from '@nestjs/common'
+import { QuizzService } from './quizz.service'
+import { QuizzController } from './quizz.controller'
+import { QuizzRepository } from './quizz.repo'
+import { QuizAttemptService } from './attempt.service'
+import { QuizAttemptRepository } from './attempt.repo'
+import { AttemptController } from './attempt.controller'
 
 @Module({
-  controllers: [QuizzController],
-  providers: [QuizzService,QuizzRepository],
+  controllers: [QuizzController, AttemptController],
+  providers: [QuizzService, QuizzRepository, QuizAttemptService, QuizAttemptRepository],
 })
 export class QuizzModule {}

@@ -508,7 +508,7 @@ export class QuizzRepository {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-       // Get the current option, ensure it belongs to the correct question & has not been deleted
+      // Get the current option, ensure it belongs to the correct question & has not been deleted
         const current = await tx.quizAnswerOption.findFirst({
           where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
           select: { id: true, optionOrder: true },

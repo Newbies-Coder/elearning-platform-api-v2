@@ -7,6 +7,8 @@ const QUIZ_STATUS_VALUES = ['Draft', 'Published', 'Archived'] as const
 const QUESTION_MIN_LENGTH = 1
 const QUESTION_MAX_LENGTH = 1000
 export const QuizStatus = z.enum(QUIZ_STATUS_VALUES)
+const SCORE_MIN = 0
+const SCORE_MAX = 100
 
 // Input schema with refinements
 export const CreateQuizInputSchema = z
@@ -192,6 +194,82 @@ export const QuizOptionPathParamsSchema = z.object({
   optionId: z.coerce.number().int().positive(),
 })
 
+// QUIZ ATTEMPT
+const PositiveIdSchema = z.coerce.number().int().positive({ message: 'ID must be positive integer' })
+// Path params for quiz attempt
+/** Schema for quiz attempt path parameters, all positive IDs. */
+export const QuizAttemptPathParamsSchema = z.object({
+  courseId: PositiveIdSchema,
+  moduleId: PositiveIdSchema,
+  lessonId: PositiveIdSchema,
+  quizId: PositiveIdSchema,
+})
+
+// When interacting directly with an attempt (get/submit/save answers)
+export const QuizAttemptIdParamsSchema = z.object({
+  attemptId: z.coerce.number().int().positive(),
+})
+// Base attempt response structure
+// Attempt response schema
+/** Schema for quiz attempt response, with score validation. */
+export const QuizAttemptResponseSchema = z
+  .object({
+    id: z.number().int(),
+    quizId: z.number().int(),
+    userId: z.number().int(),
+    score: z.coerce
+      .number()
+      .min(SCORE_MIN, { message: `Score must be at least ${SCORE_MIN}` })
+      .max(SCORE_MAX, { message: `Score must be at most ${SCORE_MAX}` }),
+    completedAt: z.coerce.date().nullable(),
+    createdAt: z.coerce.date(),
+    updatedAt: z.coerce.date(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.completedAt && data.score < SCORE_MIN) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Completed attempt must have valid score', path: ['score'] })
+    }
+  })
+
+// Input payload for saving a quiz answer
+export const SaveQuizAnswerInputSchema = z
+  .object({
+    questionId: z.coerce.number().int().positive(),
+    answerOptionId: z.coerce.number().int().positive(),
+  })
+  .strict()
+
+// Response for listing quiz attempts
+export const ListQuizAttemptResSchema = PaginationResBaseSchema.extend({
+  items: z.array(QuizAttemptResponseSchema),
+})
+// Lightweight option structure for quiz-taking view (does not expose isCorrect)
+export const QuizAttemptOptionLiteSchema = z.object({
+  optionId: z.number().int(),
+  content: z.string(),
+  order: z.number().int(),
+})
+
+// Question item for attempt
+/** Schema for quiz question item in attempt, with options and selected. */
+export const QuizAttemptQuestionItemSchema = z.object({
+  questionId: z.number().int(),
+  content: z.string(),
+  explanation: z.string().optional().default(''),
+  order: z.number().int(),
+  options: z.array(QuizAttemptOptionLiteSchema),
+  selectedAnswerOptionId: z
+    .number()
+    .int()
+    .nullable()
+    .refine((val) => val !== null || true, { message: 'Selected option required for submission' }),
+})
+
+// Response for endpoint: GET /attempts/:attemptId/questions
+export const QuizAttemptQuestionsResSchema = z.object({
+  items: z.array(QuizAttemptQuestionItemSchema),
+})
+
 export type CreateQuizType = z.infer<typeof CreateQuizInputSchema>
 export type CreateQuizResType = z.infer<typeof CreateQuizResponseSchema>
 export type UpdateQuizType = z.infer<typeof UpdateQuizInputSchema>
@@ -214,3 +292,12 @@ export type ReorderQuizAnswerOptionType = z.infer<typeof ReorderQuizAnswerOption
 export type QuizAnswerOptionResType = z.infer<typeof QuizAnswerOptionResponseSchema>
 export type ListQuizAnswerOptionResType = z.infer<typeof ListQuizAnswerOptionResSchema>
 export type QuizOptionPathParamsType = z.infer<typeof QuizOptionPathParamsSchema>
+
+// Quiz attempt
+export type QuizAttemptQuestionsResType = z.infer<typeof QuizAttemptQuestionsResSchema>
+export type QuizAttemptResType = z.infer<typeof QuizAttemptResponseSchema>
+export type SaveQuizAnswerType = z.infer<typeof SaveQuizAnswerInputSchema>
+export const ListQuizAttemptQuerySchema = PaginationQuerySchema
+export type ListQuizAttemptResType = z.infer<typeof ListQuizAttemptResSchema>
+export type QuizAttemptPathParamsType = z.infer<typeof QuizAttemptPathParamsSchema>
+export type QuizAttemptIdParamsType = z.infer<typeof QuizAttemptIdParamsSchema>

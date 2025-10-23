@@ -24,6 +24,15 @@ import {
   ListQuizQuestionResSchema,
   ListQuizQuestionQuerySchema,
 } from '../quiz.model'
+import {
+  QuizAttemptResponseSchema,
+  ListQuizAttemptResSchema,
+  ListQuizAttemptQuerySchema,
+  QuizAttemptPathParamsSchema,
+  QuizAttemptIdParamsSchema,
+  SaveQuizAnswerInputSchema,
+  QuizAttemptQuestionsResSchema,
+} from '../quiz.model'
 export class CreateQuizDTO extends createZodDto(CreateQuizInputSchema) {}
 export class CreateQuizResDTO extends createZodDto(CreateQuizResponseSchema) {}
 export class UpdateQuizDTO extends createZodDto(UpdateQuizInputSchema) {}
@@ -52,3 +61,17 @@ export class ListQuizAnswerOptionQueryDTO extends createZodDto(ListQuizAnswerOpt
 export class ListQuizAnswerOptionResDTO extends createZodDto(ListQuizAnswerOptionResSchema) {}
 
 export class QuizOptionPathParamsDTO extends createZodDto(QuizOptionPathParamsSchema) {}
+
+//  DTO: QUIZ ATTEMPT 
+
+export class QuizAttemptResDTO extends createZodDto(QuizAttemptResponseSchema) {}
+export class ListQuizAttemptResDTO extends createZodDto(ListQuizAttemptResSchema) {}
+export class ListQuizAttemptQueryDTO extends createZodDto(ListQuizAttemptQuerySchema) {}
+export class QuizAttemptPathParamsDTO extends createZodDto(QuizAttemptPathParamsSchema) {}
+export class QuizAttemptIdParamsDTO extends createZodDto(QuizAttemptIdParamsSchema) {}
+export class SaveQuizAnswerDTO extends createZodDto(SaveQuizAnswerInputSchema) {}
+export class QuizAttemptQuestionsResDTO extends createZodDto(QuizAttemptQuestionsResSchema) {}
+const QuizAttemptFullPathParamsSchema = QuizAttemptPathParamsSchema.merge(QuizAttemptIdParamsSchema) // add @Param('attemptId') attemptId: number
+
+/** Used for routes with :attemptId to maintain style: const ctx = { userId, ...params } */
+export class QuizAttemptFullPathParamsDTO extends createZodDto(QuizAttemptFullPathParamsSchema) {}
