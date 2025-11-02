@@ -1,0 +1,288 @@
+import { Injectable } from '@nestjs/common'
+import { PrismaService } from 'src/shared/services/prisma.service'
+import {
+  ConversationResponseType,
+  CreateConversationBodyType,
+  MessageResponseType,
+  SendMessageBodyType,
+  UpdateConversationBodyType,
+} from './conversation.model'
+import { PAGINATION } from 'src/shared/constants/pagination.constant'
+import {
+  ConversationNotFoundException,
+  MessageNotFoundException,
+  UserNotInConversationException,
+} from './conversation.error'
+import { ParticipantRole } from '@prisma/client'
+
+export const CONVERSATION_DEFAULT_SELECT = {
+  id: true,
+  type: true,
+  title: true,
+  description: true,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+  createdById: true,
+  updatedById: true,
+} as const
+
+export const MESSAGE_DEFAULT_SELECT = {
+  id: true,
+  conversationId: true,
+  senderId: true,
+  content: true,
+  messageType: true,
+  attachments: true,
+  replyToMessageId: true,
+  isEdited: true,
+  editedAt: true,
+  isDeleted: true,
+  deletedAt: true,
+  deletedById: true,
+  sentAt: true,
+} as const
+
+@Injectable()
+export class ConversationRepository {
+  constructor(private readonly prismaService: PrismaService) {}
+
+  /**
+   * Ensures that a user is a member of a conversation.
+   * Throws `UserNotInConversationException` if not a participant.
+   *
+   * @param conversationId - ID of the conversation
+   * @param userId - ID of the user
+   * @throws UserNotInConversationException
+   */
+  async ensureMember(conversationId: number, userId: number) {
+    const p = await this.prismaService.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId, userId } },
+      select: { id: true },
+    })
+    if (!p) throw UserNotInConversationException
+  }
+
+  /**
+   * Creates a new conversation and adds all participants.
+   *
+   * @param data - Conversation creation payload
+   * @param createdById - ID of the user creating the conversation
+   * @returns Newly created conversation record
+   */
+  async createConversation(data: CreateConversationBodyType, createdById: number): Promise<ConversationResponseType> {
+    const participantIds = data.participantIds.includes(createdById)
+      ? data.participantIds
+      : [...data.participantIds, createdById]
+    return this.prismaService.conversation.create({
+      data: {
+        type: data.type,
+        title: data.title ?? null,
+        description: data.description ?? null,
+        createdById,
+        participants: {
+          create: participantIds.map((uid) => ({
+            userId: uid,
+            role: uid === createdById ? ParticipantRole.MODERATOR : ParticipantRole.MEMBER,
+          })),
+        },
+      },
+      select: CONVERSATION_DEFAULT_SELECT,
+    })
+  }
+
+  /**
+   * Finds a conversation by its ID.
+   * Throws `ConversationNotFoundException` if not found.
+   *
+   * @param id - ID of the conversation
+   * @returns Conversation record
+   * @throws ConversationNotFoundException
+   */
+  async findConversationById(id: number): Promise<ConversationResponseType> {
+    const conversation = await this.prismaService.conversation.findUnique({
+      where: { id },
+      select: CONVERSATION_DEFAULT_SELECT,
+    })
+    if (!conversation) throw ConversationNotFoundException
+    return conversation
+  }
+
+  /**
+   * Updates an existing conversation with the provided data.
+   *
+   * @param id - ID of the conversation
+   * @param data - Update payload
+   * @param updatedById - ID of the user performing the update
+   * @returns Updated conversation record
+   */
+  async updateConversation(id: number, data: UpdateConversationBodyType, updatedById: number) {
+    await this.findConversationById(id)
+    return this.prismaService.conversation.update({
+      where: { id },
+      data: { ...data, updatedById },
+      select: CONVERSATION_DEFAULT_SELECT,
+    })
+  }
+
+  /**
+   * Retrieves a paginated list of conversations the user participates in.
+   *
+   * @param userId - ID of the user
+   * @param skip - Pagination offset (default: PAGINATION.DEFAULT_SKIP)
+   * @param take - Number of items per page (default: PAGINATION.DEFAULT_TAKE)
+   * @returns Paginated list of conversations with metadata
+   */
+  async listConversations(
+    userId: number,
+    skip: number = PAGINATION.DEFAULT_SKIP,
+    take: number = PAGINATION.DEFAULT_TAKE,
+  ) {
+    const [data, total] = await this.prismaService.$transaction([
+      this.prismaService.conversation.findMany({
+        where: { participants: { some: { userId } } },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+        select: CONVERSATION_DEFAULT_SELECT,
+      }),
+      this.prismaService.conversation.count(),
+    ])
+    return {
+      data,
+      pagination: {
+        page: Math.floor(skip / take) + 1,
+        limit: take,
+        total,
+        totalPages: Math.ceil(total / take),
+      },
+    }
+  }
+
+  /**
+   * Creates and sends a message within a conversation.
+   *
+   * @param conversationId - ID of the conversation
+   * @param userId - ID of the sender
+   * @param body - Message content and metadata
+   * @returns Newly created message record
+   */
+  async sendMessage(conversationId: number, userId: number, body: SendMessageBodyType): Promise<MessageResponseType> {
+    await this.ensureMember(conversationId, userId)
+    return this.prismaService.message.create({
+      data: {
+        conversationId,
+        senderId: userId,
+        content: body.content,
+        messageType: body.messageType,
+        replyToMessageId: body.replyToMessageId ?? null,
+        attachments: body.attachments ?? undefined,
+      },
+      select: MESSAGE_DEFAULT_SELECT,
+    })
+  }
+
+  /**
+   * Retrieves messages from a conversation with pagination.
+   *
+   * @param conversationId - ID of the conversation
+   * @param userId - ID of the requesting user
+   * @param skip - Pagination offset
+   * @param take - Number of messages per page
+   * @returns Paginated list of messages
+   */
+  async listMessages(
+    conversationId: number,
+    userId: number,
+    skip: number = PAGINATION.DEFAULT_SKIP,
+    take: number = PAGINATION.DEFAULT_TAKE,
+  ) {
+    await this.ensureMember(conversationId, userId)
+    const [data, total] = await this.prismaService.$transaction([
+      this.prismaService.message.findMany({
+        where: { conversationId, isDeleted: false },
+        orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take,
+        select: MESSAGE_DEFAULT_SELECT,
+      }),
+      this.prismaService.message.count({ where: { conversationId, isDeleted: false } }),
+    ])
+    return {
+      data,
+      pagination: {
+        page: Math.floor(skip / take) + 1,
+        limit: take,
+        total,
+        totalPages: Math.ceil(total / take),
+      },
+    }
+  }
+
+  /**
+   * Finds a message by its ID.
+   * Throws `MessageNotFoundException` if the message does not exist.
+   *
+   * @param id - ID of the message
+   * @returns Message record
+   * @throws MessageNotFoundException
+   */
+  async findMessageById(id: number) {
+    const mess = await this.prismaService.message.findUnique({ where: { id }, select: MESSAGE_DEFAULT_SELECT })
+    if (!mess) throw MessageNotFoundException
+    return mess
+  }
+
+  /**
+   * Marks a message as read by the user.
+   * Creates or updates a MessageRead record.
+   *
+   * @param messageId - ID of the message
+   * @param userId - ID of the user
+   * @returns The upserted MessageRead record
+   */
+  async markRead(messageId: number, userId: number) {
+    const msg = await this.findMessageById(messageId)
+    await this.ensureMember(msg.conversationId, userId)
+    return this.prismaService.messageRead.upsert({
+      where: { messageId_userId: { messageId, userId } },
+      create: { messageId, userId },
+      update: { readAt: new Date() },
+    })
+  }
+
+  /**
+   * Adds a reaction to a message.
+   * Creates or updates a MessageReaction record.
+   *
+   * @param messageId - ID of the message
+   * @param userId - ID of the user
+   * @param emoji - Emoji string (e.g. '❤️', '👍')
+   * @returns The upserted MessageReaction record
+   */
+  async react(messageId: number, userId: number, emoji: string) {
+    const msg = await this.findMessageById(messageId)
+    await this.ensureMember(msg.conversationId, userId)
+    return this.prismaService.messageReaction.upsert({
+      where: { messageId_userId_emoji: { messageId, userId, emoji } },
+      create: { messageId, userId, emoji },
+      update: {},
+    })
+  }
+
+  /**
+   * Removes a reaction from a message.
+   *
+   * @param messageId - ID of the message
+   * @param userId - ID of the user
+   * @param emoji - Emoji string to remove
+   * @returns The result of the deleteMany operation
+   */
+  async unreact(messageId: number, userId: number, emoji: string) {
+    const msg = await this.findMessageById(messageId)
+    await this.ensureMember(msg.conversationId, userId)
+    return this.prismaService.messageReaction.deleteMany({
+      where: { messageId, userId, emoji },
+    })
+  }
+}

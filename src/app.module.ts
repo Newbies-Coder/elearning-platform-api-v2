@@ -24,6 +24,7 @@ import { CategoryModule } from './routes/category/category.module'
 import { QuizzModule } from './routes/quizz/quizz.module';
 import { HashtagModule } from './routes/hashtag/hashtag.module'
 import { FeedbackModule } from './routes/feedback/feedback.module'
+import { ConversationModule } from './routes/conversation/conversation.module'
 
 @Module({
   imports: [
@@ -45,7 +46,8 @@ import { FeedbackModule } from './routes/feedback/feedback.module'
     CategoryModule,
     QuizzModule,
     HashtagModule,
-    FeedbackModule
+    FeedbackModule,
+    ConversationModule
   ],
   controllers: [],
   providers: [
