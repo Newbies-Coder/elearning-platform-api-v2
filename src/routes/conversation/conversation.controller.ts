@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe, Query } from '@nestjs/common'
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  ParseIntPipe,
+  Query,
+  HttpStatus,
+  HttpCode,
+} from '@nestjs/common'
 import { ConversationService } from './conversation.service'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
@@ -14,7 +26,12 @@ import {
 } from './dto/conversation.dto'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { parseSkipTake } from 'src/shared/utils/pagination.util'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
+import { ApiTags, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiBody } from '@nestjs/swagger'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
 
+@ApiTags('Conversation')
 @Controller('conversations')
 export class ConversationController {
   constructor(private readonly conversationService: ConversationService) {}
@@ -29,7 +46,14 @@ export class ConversationController {
    */
   @Post()
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create conversation',
+    description: 'Create a new conversation (private or group) with participants.',
+  })
+  @ApiBody({ type: CreateConversationDTO })
   @ZodSerializerDto(ConversationResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.CONVERSATION.CREATED, ConversationResDTO)
   create(@Body() body: CreateConversationDTO, @ActiveUser('userId') userId: number) {
     return this.conversationService.createConversation(body, userId)
   }
@@ -45,7 +69,15 @@ export class ConversationController {
    */
   @Patch(':id')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Update conversation',
+    description: 'Update conversation title, description, or status.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Conversation ID' })
+  @ApiBody({ type: UpdateConversationDTO })
   @ZodSerializerDto(ConversationResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CONVERSATION.UPDATED, ConversationResDTO)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateConversationDTO,
@@ -64,6 +96,14 @@ export class ConversationController {
    */
   @Get()
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List conversations',
+    description: 'Retrieve all conversations the user participates in.',
+  })
+  @ApiQuery({ name: 'skip', required: false, type: Number, description: 'Records to skip' })
+  @ApiQuery({ name: 'take', required: false, type: Number, description: 'Records to take' })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CONVERSATION.LIST, ConversationResDTO)
   listConversations(@ActiveUser('userId') userId: number, @Query('skip') skip?: string, @Query('take') take?: string) {
     const { skip: s, take: t } = parseSkipTake(skip, take)
     return this.conversationService.listConversations(userId, s, t)
@@ -80,6 +120,15 @@ export class ConversationController {
    */
   @Post(':id/messages')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Send message',
+    description: 'Send a message inside a specific conversation.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Conversation ID' })
+  @ApiBody({ type: SendMessageDTO })
+  @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.CONVERSATION.MESSAGE_SENT, MessageResDTO)
   @ZodSerializerDto(MessageResDTO)
   sendMessage(
     @Param('id', ParseIntPipe) conversationId: number,
@@ -100,6 +149,15 @@ export class ConversationController {
    */
   @Get(':conversationId/messages')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List messages',
+    description: 'Retrieve paginated messages in a specific conversation.',
+  })
+  @ApiParam({ name: 'conversationId', type: Number, description: 'Conversation ID' })
+  @ApiQuery({ name: 'skip', required: false, type: Number, description: 'Records to skip' })
+  @ApiQuery({ name: 'take', required: false, type: Number, description: 'Records to take' })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CONVERSATION.MESSAGES_LIST, MessageResDTO)
   listMessages(
     @Param('conversationId', ParseIntPipe) conversationId: number,
     @ActiveUser('userId') userId: number,
@@ -121,6 +179,14 @@ export class ConversationController {
    */
   @Post('messages/:messageId/reactions')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Add reaction',
+    description: 'Add a reaction (emoji) to a specific message.',
+  })
+  @ApiParam({ name: 'messageId', type: Number, description: 'Message ID' })
+  @ApiBody({ type: ReactionDTO })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CONVERSATION.REACTED)
   react(
     @Param('messageId', ParseIntPipe) messageId: number,
     @Body() body: ReactionDTO,
@@ -140,6 +206,14 @@ export class ConversationController {
    */
   @Delete('messages/:messageId/reactions')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Remove reaction',
+    description: 'Remove a previously added reaction from a message.',
+  })
+  @ApiParam({ name: 'messageId', type: Number, description: 'Message ID' })
+  @ApiBody({ type: ReactionDTO })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CONVERSATION.UNREACTED)
   unreact(
     @Param('messageId', ParseIntPipe) messageId: number,
     @Body() body: ReactionDTO,
@@ -158,6 +232,13 @@ export class ConversationController {
    */
   @Post('messages/:messageId/read')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Mark message as read',
+    description: 'Mark a message as read by the authenticated user.',
+  })
+  @ApiParam({ name: 'messageId', type: Number, description: 'Message ID' })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CONVERSATION.MARK_READ)
   async markRead(@Param('messageId', ParseIntPipe) messageId: number, @ActiveUser('userId') userId: number) {
     return this.conversationService.markRead(messageId, userId)
   }

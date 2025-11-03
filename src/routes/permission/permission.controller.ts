@@ -20,7 +20,12 @@ import {
 import { MessageResDTO } from 'src/shared/dto/response.dto'
 import { RequireClientRole } from 'src/shared/decorator/role.decorator'
 import { RequirePerm } from 'src/shared/decorator/permissions.decorator'
+import { ApiTags, ApiBody, ApiOperation, ApiParam } from '@nestjs/swagger'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
 
+@ApiTags('Permission')
 @Controller('permission')
 export class PermissionController {
   constructor(private readonly permissionService: PermissionService) {}
@@ -36,7 +41,13 @@ export class PermissionController {
   @Auth([AuthTypes.BEARER])
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create permission',
+    description: 'Create a new permission record (name, path, method, description). Requires Bearer authentication.',
+  })
+  @ApiBody({ type: CreatePermisionBodyDTO })
   @ZodSerializerDto(CreatePermisionResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.PERMISSION.CREATED, CreatePermisionResDTO)
   async createPermission(@Body() body: CreatePermisionBodyDTO, @ActiveUser('userId') userId: number) {
     return await this.permissionService.createPermission({ data: body, createdById: userId })
   }
@@ -53,7 +64,14 @@ export class PermissionController {
   @Patch(':permissionId')
   @Auth([AuthTypes.BEARER])
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Update permission',
+    description: 'Update an existing permission (name, description, path, method).',
+  })
+  @ApiParam({ name: 'permissionId', type: Number, description: 'Permission ID' })
+  @ApiBody({ type: UpdatePermisionBodyDTO })
   @ZodSerializerDto(UpdatePermisionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.PERMISSION.UPDATED, UpdatePermisionResDTO)
   async updatePermission(
     @Param() params: PermissisonIdParamDTO,
     @Body() body: UpdatePermisionBodyDTO,
@@ -71,7 +89,13 @@ export class PermissionController {
   @Auth([AuthTypes.BEARER])
   @Delete(':permissionId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Delete permission',
+    description: 'Delete a permission by ID (soft or hard delete).',
+  })
+  @ApiParam({ name: 'permissionId', type: Number, description: 'Permission ID' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.PERMISSION.DELETED, MessageResDTO)
   async deletePermission(@Param() params: PermissisonIdParamDTO) {
     return await this.permissionService.deletePermission({ id: params.permissionId })
   }
@@ -86,7 +110,14 @@ export class PermissionController {
   @Auth([AuthTypes.BEARER])
   @Post(':permissionId/roles')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Assign roles to permission',
+    description: 'Assign or update roles for a given permission. Links roles with permission entities.',
+  })
+  @ApiParam({ name: 'permissionId', type: Number, description: 'Permission ID' })
+  @ApiBody({ type: AssignRoleToPermissionDTO })
   @ZodSerializerDto(AssignRoleToPermissionResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.PERMISSION.ASSIGNED, AssignRoleToPermissionResDTO)
   async assignRoleToPermission(@Param() params: PermissisonIdParamDTO, @Body() body: AssignRoleToPermissionDTO) {
     return await this.permissionService.assignRoleToPermission(params.permissionId, body)
   }
@@ -99,7 +130,12 @@ export class PermissionController {
   @Auth([AuthTypes.BEARER])
   @Get('pagination')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get permissions (paginated)',
+    description: 'Retrieve paginated permissions list with optional filters.',
+  })
   @ZodSerializerDto(GetPermissionsResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.PERMISSION.LIST, GetPermissionsResDTO)
   async findAll(@Query() queryParams: GetPermissionQueryDTO) {
     return await this.permissionService.findAll(queryParams)
   }
@@ -113,7 +149,13 @@ export class PermissionController {
   @Auth([AuthTypes.BEARER])
   @Get(':permissionId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get permission detail',
+    description: 'Retrieve detailed information about a specific permission by ID.',
+  })
+  @ApiParam({ name: 'permissionId', type: Number, description: 'Permission ID' })
   @ZodSerializerDto(GetPermissionDetailResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.PERMISSION.DETAIL, GetPermissionDetailResDTO)
   async findOne(@Param() params: PermissisonIdParamDTO) {
     return await this.permissionService.findOne(params.permissionId)
   }
@@ -126,7 +168,12 @@ export class PermissionController {
   @Get()
   @RequireClientRole()
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get all permissions',
+    description: 'Retrieve all permissions in the system (non-paginated).',
+  })
   @ZodSerializerDto(GetAllPermissionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.PERMISSION.ALL, GetAllPermissionResDTO)
   async getAllPermission() {
     return await this.permissionService.getAllPermission()
   }

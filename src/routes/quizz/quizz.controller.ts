@@ -29,7 +29,12 @@ import { ZodSerializerDto } from 'nestjs-zod'
 import { MessageResDTO } from 'src/shared/dto/response.dto'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 import { QuizContext } from './quizz.repo'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { ApiBody, ApiOperation, ApiTags, ApiParam } from '@nestjs/swagger'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 
+@ApiTags('Quiz Builder')
 @Controller('course/:courseId/builder/modules/:moduleId/lessons/:lessonId/quizzes')
 export class QuizzController {
   constructor(private readonly service: QuizzService) {}
@@ -47,9 +52,17 @@ export class QuizzController {
    * @returns The created quiz, typed as `CreateQuizResDTO`
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
-  @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create quiz',
+    description: 'Creates a new quiz within a lesson for the course builder.',
+  })
+  @ApiParam({ name: 'courseId', type: Number })
+  @ApiParam({ name: 'moduleId', type: Number })
+  @ApiParam({ name: 'lessonId', type: Number })
+  @ApiBody({ type: CreateQuizDTO })
   @ZodSerializerDto(CreateQuizResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.QUIZ.CREATED, CreateQuizResDTO)
   createQuiz(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO, @Body() body: CreateQuizDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.createQuiz(ctx, body)
@@ -70,7 +83,11 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update quiz', description: 'Update an existing quiz by ID.' })
+  @ApiParam({ name: 'quizId', type: Number })
+  @ApiBody({ type: UpdateQuizDTO })
   @ZodSerializerDto(UpdateQuizResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.UPDATED, UpdateQuizResDTO)
   updateQuiz(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO, @Body() body: UpdateQuizDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.updateQuiz(ctx, body)
@@ -90,7 +107,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Delete(':quizId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete quiz', description: 'Soft deletes a quiz.' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.DELETED, MessageResDTO)
   deleteQuiz(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.deleteQuiz(ctx)
@@ -110,7 +129,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId/restore')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Restore quiz', description: 'Restores a soft-deleted quiz.' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.RESTORED, MessageResDTO)
   restoreQuiz(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.restoreQuiz(ctx)
@@ -132,7 +153,12 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Get()
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List quizzes',
+    description: 'Lists quizzes of a specific lesson with pagination.',
+  })
   @ZodSerializerDto(ListQuizResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.LISTED, ListQuizResDTO)
   listQuizzes(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizPathParamsDTO,
@@ -160,7 +186,10 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post(':quizId/questions')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create quiz question' })
+  @ApiBody({ type: CreateQuizQuestionDTO })
   @ZodSerializerDto(QuizQuestionResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.QUIZ.QUESTION_CREATED, QuizQuestionResDTO)
   createQuestion(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizPathParamsDTO,
@@ -186,7 +215,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Get(':quizId/questions')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'List quiz questions' })
   @ZodSerializerDto(ListQuizQuestionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.QUESTION_LISTED, ListQuizQuestionResDTO)
   listQuestions(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizPathParamsDTO,
@@ -212,7 +243,10 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId/questions/:questionId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update quiz question' })
+  @ApiBody({ type: UpdateQuizQuestionDTO })
   @ZodSerializerDto(QuizQuestionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.QUESTION_UPDATED, QuizQuestionResDTO)
   updateQuestion(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizQuestionPathParamsDTO,
@@ -238,7 +272,10 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId/questions/:questionId/reorder')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reorder quiz question' })
+  @ApiBody({ type: ReorderQuizQuestionDTO })
   @ZodSerializerDto(QuizQuestionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.QUESTION_REORDERED, QuizQuestionResDTO)
   reorderQuestion(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizQuestionPathParamsDTO,
@@ -263,7 +300,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Delete(':quizId/questions/:questionId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete quiz question' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.QUESTION_DELETED, MessageResDTO)
   deleteQuestion(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.deleteQuestion(ctx)
@@ -284,7 +323,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId/questions/:questionId/restore')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Restore quiz question' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.QUESTION_RESTORED, MessageResDTO)
   restoreQuestion(@ActiveUser('userId') userId: number, @Param() params: QuizPathParamsDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.restoreQuestion(ctx)
@@ -308,7 +349,10 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post(':quizId/questions/:questionId/options')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create answer option' })
+  @ApiBody({ type: CreateQuizAnswerOptionDTO })
   @ZodSerializerDto(QuizAnswerOptionResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.QUIZ.OPTION_CREATED, QuizAnswerOptionResDTO)
   createOption(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizQuestionPathParamsDTO,
@@ -334,7 +378,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Get(':quizId/questions/:questionId/options')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'List answer options' })
   @ZodSerializerDto(ListQuizAnswerOptionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.OPTION_LISTED, ListQuizAnswerOptionResDTO)
   listOptions(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizQuestionPathParamsDTO,
@@ -360,7 +406,10 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId/questions/:questionId/options/:optionId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update answer option' })
+  @ApiBody({ type: UpdateQuizAnswerOptionDTO })
   @ZodSerializerDto(QuizAnswerOptionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.OPTION_UPDATED, QuizAnswerOptionResDTO)
   updateOption(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizOptionPathParamsDTO,
@@ -386,7 +435,10 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId/questions/:questionId/options/:optionId/reorder')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reorder answer option' })
+  @ApiBody({ type: ReorderQuizAnswerOptionDTO })
   @ZodSerializerDto(QuizAnswerOptionResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.OPTION_REORDERED, QuizAnswerOptionResDTO)
   reorderOption(
     @ActiveUser('userId') userId: number,
     @Param() params: QuizOptionPathParamsDTO,
@@ -410,7 +462,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Delete(':quizId/questions/:questionId/options/:optionId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete answer option' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.OPTION_DELETED, MessageResDTO)
   deleteOption(@ActiveUser('userId') userId: number, @Param() params: QuizOptionPathParamsDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.deleteOption(ctx)
@@ -430,7 +484,9 @@ export class QuizzController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':quizId/questions/:questionId/options/:optionId/restore')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Restore answer option' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.OPTION_RESTORED, MessageResDTO)
   restoreOption(@ActiveUser('userId') userId: number, @Param() params: QuizOptionPathParamsDTO) {
     const ctx: QuizContext = { userId, ...params }
     return this.service.restoreOption(ctx)

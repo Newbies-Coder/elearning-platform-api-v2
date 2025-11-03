@@ -1,5 +1,17 @@
 import { Auth } from 'src/shared/decorator/auth.decorator'
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common'
 import { ModuleService } from './module.service'
 import { RequireSellerRole } from 'src/shared/decorator/role.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
@@ -14,7 +26,12 @@ import {
 import { ZodSerializerDto } from 'nestjs-zod'
 import { MessageResDTO } from 'src/shared/dto/response.dto'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
+import { ApiOperation, ApiParam, ApiBody, ApiTags } from '@nestjs/swagger'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 
+@ApiTags('Module')
 @Controller('course/:courseId/builder/modules')
 export class ModuleController {
   constructor(private readonly service: ModuleService) {}
@@ -30,7 +47,14 @@ export class ModuleController {
   @RequireSellerRole()
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create modules',
+    description: 'Create one or multiple modules under a course (seller only).',
+  })
+  @ApiParam({ name: 'courseId', type: Number, description: 'Course ID' })
+  @ApiBody({ type: CreateModuleDTO, isArray: true })
   @ZodSerializerDto(CreateModuleResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.MODULE.CREATED, CreateModuleResDTO)
   createModule(
     @ActiveUser('userId') userId: number,
     @Param('courseId', ParseIntPipe) courseId: number,
@@ -50,7 +74,15 @@ export class ModuleController {
   @RequireSellerRole()
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Update module',
+    description: 'Update an existing module by ID (seller only).',
+  })
+  @ApiParam({ name: 'courseId', type: Number })
+  @ApiParam({ name: 'id', type: Number, description: 'Module ID' })
+  @ApiBody({ type: UpdateModuleDTO })
   @ZodSerializerDto(UpdateModuleResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.MODULE.UPDATED, UpdateModuleResDTO)
   updateModule(
     @Param('id', ParseIntPipe) moduleId: number,
     @ActiveUser('userId') userId: number,
@@ -69,7 +101,14 @@ export class ModuleController {
   @RequireSellerRole()
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Delete module (soft)',
+    description: 'Soft delete a module (seller only).',
+  })
+  @ApiParam({ name: 'courseId', type: Number })
+  @ApiParam({ name: 'id', type: Number, description: 'Module ID' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.MODULE.DELETED, MessageResDTO)
   deleteModule(@Param('id', ParseIntPipe) moduleId: number, @ActiveUser('userId') userId: number) {
     return this.service.deleteModule(userId, moduleId)
   }
@@ -84,7 +123,14 @@ export class ModuleController {
   @RequireSellerRole()
   @Patch(':id/restore')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Restore module',
+    description: 'Restore a previously soft-deleted module (seller only).',
+  })
+  @ApiParam({ name: 'courseId', type: Number })
+  @ApiParam({ name: 'id', type: Number, description: 'Module ID' })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.MODULE.RESTORED, MessageResDTO)
   restoreModule(@Param('id', ParseIntPipe) moduleId: number, @ActiveUser('userId') userId: number) {
     return this.service.restoreModule(userId, moduleId)
   }
@@ -99,7 +145,13 @@ export class ModuleController {
   @RequireSellerRole()
   @Get()
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List modules',
+    description: 'List all modules under a course with optional filters/pagination (seller only).',
+  })
+  @ApiParam({ name: 'courseId', type: Number })
   @ZodSerializerDto(ListModulesResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.MODULE.LIST, ListModulesResDTO)
   listModules(
     @Param('courseId', ParseIntPipe) courseId: number,
     @ActiveUser('userId') userId: number,

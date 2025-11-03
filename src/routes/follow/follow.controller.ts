@@ -12,7 +12,12 @@ import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
+import { ApiOperation, ApiParam, ApiTags, ApiQuery } from '@nestjs/swagger'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 
+@ApiTags('Follow')
 @Controller('teachers')
 export class FollowController {
   constructor(private readonly followService: FollowService) {}
@@ -28,7 +33,14 @@ export class FollowController {
   @Auth([AuthTypes.BEARER])
   @Post('/:teacherId/follow')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Follow teacher',
+    description:
+      'Current authenticated user follows a teacher by ID. Idempotent — calling multiple times will not create duplicates.',
+  })
+  @ApiParam({ name: 'teacherId', type: Number, description: 'Teacher ID to follow' })
   @ZodSerializerDto(FollowResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.FOLLOWED, FollowResDTO)
   async follow(@Param() params: TeacherIdParamDTO, @ActiveUser('userId') userId: number) {
     return this.followService.followTeacher(params.teacherId, userId)
   }
@@ -44,7 +56,13 @@ export class FollowController {
   @Auth([AuthTypes.BEARER])
   @Put('/:teacherId/unfollow')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Unfollow teacher',
+    description: 'Unfollow a teacher by ID. Idempotent — returns success even if already unfollowed.',
+  })
+  @ApiParam({ name: 'teacherId', type: Number, description: 'Teacher ID to unfollow' })
   @ZodSerializerDto(UnfollowResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.UNFOLLOWED, UnfollowResDTO)
   async unfollow(@Param() params: TeacherIdParamDTO, @ActiveUser('userId') userId: number) {
     return this.followService.unfollowTeacher(params.teacherId, userId)
   }
@@ -60,7 +78,15 @@ export class FollowController {
   @Auth([AuthTypes.BEARER])
   @Get('/:teacherId/followers')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List teacher followers',
+    description: 'Get paginated list of users who follow this teacher. Sorted by creation date (DESC).',
+  })
+  @ApiParam({ name: 'teacherId', type: Number, description: 'Teacher ID' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (default 1)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Page size (default 20, max 100)' })
   @ZodSerializerDto(FollowersListResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.FOLLOWERS_LIST, FollowersListResDTO)
   async followersList(@Param() params: TeacherIdParamDTO, @Query() queryParam: PaginationQueryDTO) {
     return await this.followService.followersList(params.teacherId, queryParam)
   }
@@ -77,7 +103,15 @@ export class FollowController {
   @Auth([AuthTypes.BEARER])
   @Get('/:teacherId/following')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List teacher following',
+    description: 'Get paginated list of other teachers that this teacher is following. Sorted by creation date (DESC).',
+  })
+  @ApiParam({ name: 'teacherId', type: Number, description: 'Teacher ID' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (default 1)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Page size (default 20, max 100)' })
   @ZodSerializerDto(FollowingListResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.FOLLOWING_LIST, FollowingListResDTO)
   async followingList(@Param() params: TeacherIdParamDTO, @Query() queryParam: PaginationQueryDTO) {
     return await this.followService.followingList(params.teacherId, queryParam)
   }
