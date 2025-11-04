@@ -5,9 +5,10 @@ import { QuizzRepository } from './quizz.repo'
 import { QuizAttemptService } from './attempt.service'
 import { QuizAttemptRepository } from './attempt.repo'
 import { AttemptController } from './attempt.controller'
+import { ModuleQuizzController } from './module-quizz.controller'
 
 @Module({
-  controllers: [QuizzController, AttemptController],
+  controllers: [QuizzController, AttemptController,ModuleQuizzController],
   providers: [QuizzService, QuizzRepository, QuizAttemptService, QuizAttemptRepository],
 })
 export class QuizzModule {}

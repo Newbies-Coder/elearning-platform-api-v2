@@ -24,35 +24,57 @@ export const CreateQuizInputSchema = z
   .strict()
 
 // Response schema reusing input
-export const CreateQuizResponseSchema = CreateQuizInputSchema.pick({
-  title: true,
-  description: true,
-  status: true,
-}).extend({
-  id: z.number(),
-  lessonId: z.number(),
+export const CreateQuizResponseSchema = z.object({
+  id: z.number().int(),
+  title: z.string(),
+  description: z.string().nullable(),
+  status: QuizStatus,
   createdAt: z.date(),
   updatedAt: z.date(),
+  // now nullable because a quiz can belong to a module instead
+  lessonId: z.number().int().nullable(),
+  // include moduleId (also nullable)
+  moduleId: z.number().int().nullable(),
 })
 
-// Update as partial with refine (e.g., at least one field)
+// ==================== MODULE-LEVEL PATH PARAMS ====================
+export const ModuleQuizPathParamsSchema = z.object({
+  courseId: z.coerce.number().int().positive(),
+  moduleId: z.coerce.number().int().positive(),
+})
+
+export const ModuleQuizIdPathParamsSchema = ModuleQuizPathParamsSchema.extend({
+  quizId: z.coerce.number().int().positive(),
+})
+
+export const ModuleQuizAttemptPathParamsSchema = z.object({
+  courseId: z.coerce.number().int().positive(),
+  moduleId: z.coerce.number().int().positive(),
+  quizId: z.coerce.number().int().positive(),
+})
+
+//  module-level question/option (không có lessonId)
+export const ModuleQuizQuestionPathParamsSchema = ModuleQuizIdPathParamsSchema.extend({
+  questionId: z.coerce.number().int().positive(),
+})
+
+export const ModuleQuizOptionPathParamsSchema = ModuleQuizQuestionPathParamsSchema.extend({
+  optionId: z.coerce.number().int().positive(),
+})
+
+// ==================== QUIZ UPDATE/LIST ====================
 export const UpdateQuizInputSchema = CreateQuizInputSchema.partial()
   .strict()
   .refine((data) => Object.keys(data).length > 0, { message: 'At least one field must be provided for update' })
 
-export const UpdateQuizResSchema = CreateQuizInputSchema.partial().extend({
-  id: z.number(),
-  lessonId: z.number().optional(),
-  createdAt: z.date().optional(),
-  updatedAt: z.date().optional(),
-})
+export const UpdateQuizResSchema = CreateQuizResponseSchema
 
 export const ListQuizResSchema = PaginationResBaseSchema.extend({
   items: z.array(CreateQuizResponseSchema),
 })
 export const ListQuizQuerySchema = PaginationQuerySchema
 
-// Path params with coerce and optional
+// ==================== LESSON-LEVEL PATH PARAMS ====================
 export const QuizPathParamsSchema = z.object({
   courseId: z.coerce.number().int().positive({ message: 'Course ID must be positive integer' }),
   moduleId: z.coerce.number().int().positive({ message: 'Module ID must be positive integer' }),
@@ -120,6 +142,7 @@ export const ListQuizQuestionResSchema = PaginationResBaseSchema.extend({
 })
 export const ListQuizQuestionQuerySchema = PaginationQuerySchema
 
+// LESSON-LEVEL question path params 
 export const QuizQuestionPathParamsSchema = z.object({
   courseId: z.coerce.number().int().positive(),
   moduleId: z.coerce.number().int().positive(),
@@ -128,14 +151,14 @@ export const QuizQuestionPathParamsSchema = z.object({
   questionId: z.coerce.number().int().positive(),
 })
 
-// QUIZ ANSWER OPTION
+// ===== QUIZ ANSWER OPTION =====
 const CONTENT_MIN_LENGTH = 1
 const OptionContentSchema = z
   .string()
   .min(CONTENT_MIN_LENGTH, { message: 'Content is required and must be at least 1 character' })
   .trim()
   .refine((val) => val.length > 0, { message: 'Content cannot be only whitespace' })
-// Create input schema
+
 /** Schema for creating quiz answer option, requires content and order. */
 export const CreateQuizAnswerOptionInputSchema = z
   .object({
@@ -155,7 +178,6 @@ export const CreateQuizAnswerOptionInputSchema = z
     }
   })
 
-// Update input schema
 /** Schema for updating quiz answer option, at least one field required. */
 export const UpdateQuizAnswerOptionInputSchema = z
   .object({
@@ -185,6 +207,7 @@ export const ListQuizAnswerOptionResSchema = PaginationResBaseSchema.extend({
   items: z.array(QuizAnswerOptionResponseSchema),
 })
 
+// LESSON-LEVEL option path params 
 export const QuizOptionPathParamsSchema = z.object({
   courseId: z.coerce.number().int().positive(),
   moduleId: z.coerce.number().int().positive(),
@@ -194,9 +217,8 @@ export const QuizOptionPathParamsSchema = z.object({
   optionId: z.coerce.number().int().positive(),
 })
 
-// QUIZ ATTEMPT
+// ===== QUIZ ATTEMPT =====
 const PositiveIdSchema = z.coerce.number().int().positive({ message: 'ID must be positive integer' })
-// Path params for quiz attempt
 /** Schema for quiz attempt path parameters, all positive IDs. */
 export const QuizAttemptPathParamsSchema = z.object({
   courseId: PositiveIdSchema,
@@ -209,8 +231,7 @@ export const QuizAttemptPathParamsSchema = z.object({
 export const QuizAttemptIdParamsSchema = z.object({
   attemptId: z.coerce.number().int().positive(),
 })
-// Base attempt response structure
-// Attempt response schema
+
 /** Schema for quiz attempt response, with score validation. */
 export const QuizAttemptResponseSchema = z
   .object({
@@ -243,6 +264,7 @@ export const SaveQuizAnswerInputSchema = z
 export const ListQuizAttemptResSchema = PaginationResBaseSchema.extend({
   items: z.array(QuizAttemptResponseSchema),
 })
+
 // Lightweight option structure for quiz-taking view (does not expose isCorrect)
 export const QuizAttemptOptionLiteSchema = z.object({
   optionId: z.number().int(),
@@ -250,7 +272,6 @@ export const QuizAttemptOptionLiteSchema = z.object({
   order: z.number().int(),
 })
 
-// Question item for attempt
 /** Schema for quiz question item in attempt, with options and selected. */
 export const QuizAttemptQuestionItemSchema = z.object({
   questionId: z.number().int(),
@@ -270,6 +291,9 @@ export const QuizAttemptQuestionsResSchema = z.object({
   items: z.array(QuizAttemptQuestionItemSchema),
 })
 
+// ==================== TYPES ====================
+
+// module quiz
 export type CreateQuizType = z.infer<typeof CreateQuizInputSchema>
 export type CreateQuizResType = z.infer<typeof CreateQuizResponseSchema>
 export type UpdateQuizType = z.infer<typeof UpdateQuizInputSchema>
@@ -301,3 +325,10 @@ export const ListQuizAttemptQuerySchema = PaginationQuerySchema
 export type ListQuizAttemptResType = z.infer<typeof ListQuizAttemptResSchema>
 export type QuizAttemptPathParamsType = z.infer<typeof QuizAttemptPathParamsSchema>
 export type QuizAttemptIdParamsType = z.infer<typeof QuizAttemptIdParamsSchema>
+
+// ===== module-level path params types =====
+export type ModuleQuizPathParamsType = z.infer<typeof ModuleQuizPathParamsSchema>
+export type ModuleQuizIdPathParamsType = z.infer<typeof ModuleQuizIdPathParamsSchema>
+export type ModuleQuizAttemptPathParamsType = z.infer<typeof ModuleQuizAttemptPathParamsSchema>
+export type ModuleQuizQuestionPathParamsType = z.infer<typeof ModuleQuizQuestionPathParamsSchema>
+export type ModuleQuizOptionPathParamsType = z.infer<typeof ModuleQuizOptionPathParamsSchema>
