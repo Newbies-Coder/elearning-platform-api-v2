@@ -1,6 +1,28 @@
 import { HttpStatusCode } from '../swagger/swagger.interface'
 
 export const RESPONSE_MESSAGES = {
+  CART: {
+    LIST: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Cart list retrieved successfully',
+      description: 'The cart items were fetched successfully.',
+    },
+    ADDED: {
+      statusCode: HttpStatusCode.CREATED,
+      message: 'Cart item added',
+      description: 'The course was added to cart or enrolled if it is free.',
+    },
+    REMOVED: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Cart item removed',
+      description: 'The course was removed from the cart.',
+    },
+    CLEARED: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Cart cleared',
+      description: 'All items were removed from the cart.',
+    },
+  },
   ROLE: {
     CREATED: {
       statusCode: HttpStatusCode.CREATED,
