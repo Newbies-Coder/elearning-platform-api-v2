@@ -89,7 +89,7 @@ const EnvSchema = z.object({
   CLOUDINARY_API_KEY: z.string().min(1, { message: 'CLOUDINARY_API_KEY is required' }),
   CLOUDINARY_API_SECRET: z.string().min(1, { message: 'CLOUDINARY_API_SECRET is required' }),
   CLOUDINARY_DEFAULT_FOLDER: z.string().default('avatars'),
-  CLOUDINARY_PDF_FOLDER:z.string().default('pdfs'),
+  CLOUDINARY_PDF_FOLDER: z.string().default('pdfs'),
   CLOUDINARY_RETRY_ATTEMPTS: z
     .string()
     .default('3')
@@ -113,6 +113,8 @@ const EnvSchema = z.object({
     .refine((v) => Number.isInteger(v) && v >= 0, {
       message: 'CLOUDINARY_MAX_TIMEOUT_MS must be a non-negative integer',
     }),
+  SWAGGER_USERNAME: z.string().min(1, 'SWAGGER_USERNAME cannot be empty'),
+  SWAGGER_PASSWORD: z.string().min(8, 'SWAGGER_PASSWORD must be at least 8 characters'),
 })
 
 // Parse and validate process.env
@@ -174,3 +176,12 @@ export const envConfig = {
   minTimeoutMs: parsedEnv.data.CLOUDINARY_MIN_TIMEOUT_MS,
   maxTimeoutMs: parsedEnv.data.CLOUDINARY_MAX_TIMEOUT_MS,
 }
+
+export const ConfigGroups = {
+  swagger: {
+    username: parsedEnv.data.SWAGGER_USERNAME,
+    password: parsedEnv.data.SWAGGER_PASSWORD,
+  },
+} as const
+
+export type ConfigGroupsType = typeof ConfigGroups

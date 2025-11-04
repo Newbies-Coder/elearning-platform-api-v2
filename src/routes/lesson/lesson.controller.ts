@@ -33,7 +33,12 @@ import { FileInterceptor } from '@nestjs/platform-express'
 import { NoFileProvidedException } from 'src/shared/constants/file-error.constant'
 import { CloudinaryService } from 'src/shared/services/cloudinary.service'
 import { PdfUploadInterceptor } from 'src/interceptors/pdf-upload.interceptor'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { ApiBody, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 
+@ApiTags('Lesson')
 @Controller('course/:courseId/builder/modules/:moduleId/lessons')
 export class LessonController {
   constructor(
@@ -57,7 +62,15 @@ export class LessonController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create lessons',
+    description: 'Create one or multiple lessons in a module. Requires authentication via Bearer or API key.',
+  })
+  @ApiParam({ name: 'courseId', type: Number, description: 'Course ID' })
+  @ApiParam({ name: 'moduleId', type: Number, description: 'Module ID' })
+  @ApiBody({ type: CreateLessonsDTO })
   @ZodSerializerDto(CreateLessonResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.LESSON.CREATED, CreateLessonResDTO)
   createLesson(
     @ActiveUser('userId') userId: number,
     @Param('moduleId', ParseIntPipe) moduleId: number,
@@ -82,7 +95,16 @@ export class LessonController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Update lesson',
+    description: 'Update an existing lesson. Requires authentication. Sellers only.',
+  })
+  @ApiParam({ name: 'courseId', type: Number })
+  @ApiParam({ name: 'moduleId', type: Number })
+  @ApiParam({ name: 'id', type: Number, description: 'Lesson ID' })
+  @ApiBody({ type: UpdateLessonDTO })
   @ZodSerializerDto(UpdateLessonResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.LESSON.UPDATED, UpdateLessonResDTO)
   updateLesson(
     @Param('id', ParseIntPipe) lessonId: number,
     @ActiveUser('userId') userId: number,
@@ -105,7 +127,13 @@ export class LessonController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Delete lesson',
+    description: 'Soft delete a lesson by ID. Requires authentication.',
+  })
+  @ApiParam({ name: 'id', type: Number })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.LESSON.DELETED, MessageResDTO)
   deleteLesson(@Param('id', ParseIntPipe) lessonId: number, @ActiveUser('userId') userId: number) {
     return this.service.deleteLesson(userId, lessonId)
   }
@@ -124,7 +152,13 @@ export class LessonController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':id/restore')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Restore deleted lesson',
+    description: 'Restore a previously deleted lesson. Requires authentication.',
+  })
+  @ApiParam({ name: 'id', type: Number })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.LESSON.RESTORED, MessageResDTO)
   restoreLesson(@Param('id', ParseIntPipe) lessonId: number, @ActiveUser('userId') userId: number) {
     return this.service.restoreLesson(userId, lessonId)
   }
@@ -145,7 +179,13 @@ export class LessonController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Get()
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List lessons',
+    description: 'List lessons under a specific module, with optional filters or pagination.',
+  })
+  @ApiParam({ name: 'moduleId', type: Number })
   @ZodSerializerDto(ListLessonsResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.LESSON.LIST, ListLessonsResDTO)
   listLessons(
     @Param('moduleId', ParseIntPipe) moduleId: number,
     @ActiveUser('userId') userId: number,
@@ -169,7 +209,14 @@ export class LessonController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':id/video')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Add or update lesson video link',
+    description: 'Attach or update a video link for a specific lesson.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Lesson ID' })
+  @ApiBody({ type: AddVideoLinkDTO })
   @ZodSerializerDto(UpdateLessonResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.LESSON.VIDEO_ADDED, UpdateLessonResDTO)
   addVideoLink(
     @Param('id', ParseIntPipe) lessonId: number,
     @ActiveUser('userId') userId: number,
@@ -194,7 +241,26 @@ export class LessonController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post(':id/pdf')
   @UseInterceptors(PdfUploadInterceptor)
+  @ApiOperation({
+    summary: 'Upload PDF for lesson',
+    description: 'Upload and attach a PDF document to a lesson. Requires authentication.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Lesson ID' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'PDF file to upload',
+        },
+      },
+      required: ['file'],
+    },
+  })
   @HttpCode(HttpStatus.OK)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.LESSON.PDF_UPLOADED, UpdateLessonResDTO)
   async uploadPdf(
     @Param('id', ParseIntPipe) lessonId: number,
     @ActiveUser('userId') userId: number,

@@ -17,7 +17,12 @@ import { Auth } from 'src/shared/decorator/auth.decorator'
 import { MessageResDTO } from '../auth/dto/auth.dto'
 import { RequireAdminRole, RequireSellerRole } from 'src/shared/decorator/role.decorator'
 import { parseSkipTake } from 'src/shared/utils/pagination.util'
+import { ApiBody, ApiOperation, ApiTags, ApiParam, ApiQuery } from '@nestjs/swagger'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 
+@ApiTags('Role')
 @Controller('role')
 export class RoleController {
   constructor(private readonly roleService: RoleService) {}
@@ -32,7 +37,13 @@ export class RoleController {
   @Auth([AuthTypes.BEARER])
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create a new role',
+    description: 'Create a new role. Requires Bearer authentication.',
+  })
+  @ApiBody({ type: CreateRoleBodyDTO })
   @ZodSerializerDto(CreateRoleResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.ROLE.CREATED, CreateRoleResDTO)
   async createRole(@Body() body: CreateRoleBodyDTO, @ActiveUser('userId') userId: number) {
     return await this.roleService.createRole({ data: body, createdById: userId })
   }
@@ -48,7 +59,18 @@ export class RoleController {
   @Auth([AuthTypes.BEARER])
   @Post(':roleId/permissions')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Assign permissions to role',
+    description: 'Assign or replace permissions for a given role.',
+  })
+  @ApiParam({ name: 'roleId', type: Number })
+  @ApiBody({ type: AssignPermissionToRoleDTO })
   @ZodSerializerDto(AssignPermissionToRoleResDTO)
+  @ApiStandardResponses(
+    HttpStatusCode.CREATED,
+    RESPONSE_MESSAGES.ROLE.PERMISSION_ASSIGNED,
+    AssignPermissionToRoleResDTO,
+  )
   async assignPermissionToRole(@Param() params: RoleIdParamDTO, @Body() body: AssignPermissionToRoleDTO) {
     return await this.roleService.assignPermissionToRole(params.roleId, body)
   }
@@ -65,13 +87,21 @@ export class RoleController {
   @Auth([AuthTypes.BEARER])
   @Put('users/:userId/roles')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Assign role to user',
+    description: 'Assigns a role to a user. Replaces existing role if present.',
+  })
+  @ApiParam({ name: 'userId', type: Number })
+  @ApiBody({ type: RoleIdParamDTO })
   @ZodSerializerDto(AssignRolesToUserResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.ROLE.USER_ROLE_ASSIGNED, AssignRolesToUserResDTO)
   async assignRolesToUser(
     @Param() params: UserIdParamDTO,
     @Body() body: RoleIdParamDTO,
     @ActiveUser('userId') userId: number,
   ) {
-    return await this.roleService.assignRolesToUser({ id: params.userId, data: body, updatedById: userId })}
+    return await this.roleService.assignRolesToUser({ id: params.userId, data: body, updatedById: userId })
+  }
   /**
    * Retrieves a list of all roles in the system.
    * Requires Bearer or API Key authentication with Admin role.
@@ -81,7 +111,14 @@ export class RoleController {
   @RequireAdminRole()
   @Get()
   @HttpCode(HttpStatus.OK)
-  async listRoles(@ActiveUser('userId') userId: number, @Query('skip') skip?: string, @Query('take') take?: string,) {
+  @ApiOperation({
+    summary: 'List all roles',
+    description: 'Lists all roles in the system with pagination support.',
+  })
+  @ApiQuery({ name: 'skip', required: false, type: String })
+  @ApiQuery({ name: 'take', required: false, type: String })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.ROLE.LISTED)
+  async listRoles(@ActiveUser('userId') userId: number, @Query('skip') skip?: string, @Query('take') take?: string) {
     const { skip: parsedSkip, take: parsedTake } = parseSkipTake(skip, take)
     return this.roleService.listRoles(parsedSkip, parsedTake)
   }
@@ -96,6 +133,9 @@ export class RoleController {
   @RequireAdminRole()
   @Get(':roleId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Get role detail', description: 'Retrieve a role by ID.' })
+  @ApiParam({ name: 'roleId', type: Number })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.ROLE.DETAIL)
   async getRole(@Param() params: RoleIdParamDTO) {
     return await this.roleService.getRoleById(params.roleId)
   }
@@ -111,7 +151,14 @@ export class RoleController {
   @RequireAdminRole()
   @Patch(':roleId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Update role',
+    description: 'Update an existing role by ID. Requires Admin privileges.',
+  })
+  @ApiParam({ name: 'roleId', type: Number })
+  @ApiBody({ type: UpdateRoleBodyDTO })
   @ZodSerializerDto(CreateRoleResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.ROLE.UPDATED, CreateRoleResDTO)
   async updateRole(@Param() params: RoleIdParamDTO, @Body() body: UpdateRoleBodyDTO) {
     return await this.roleService.updateRole(params.roleId, body)
   }
@@ -126,7 +173,13 @@ export class RoleController {
   @RequireAdminRole()
   @Delete(':roleId')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Soft delete role',
+    description: 'Soft deletes a role (marks it deleted but retains record).',
+  })
+  @ApiParam({ name: 'roleId', type: Number })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.ROLE.DELETED, MessageResDTO)
   async deleteRole(@Param() params: RoleIdParamDTO) {
     return await this.roleService.softDeleteRole(params.roleId)
   }
@@ -141,7 +194,13 @@ export class RoleController {
   @RequireAdminRole()
   @Patch(':roleId/restore')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Restore soft-deleted role',
+    description: 'Restores a previously soft-deleted role by ID.',
+  })
+  @ApiParam({ name: 'roleId', type: Number })
   @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.ROLE.RESTORED, MessageResDTO)
   async restoreRole(@Param() params: RoleIdParamDTO) {
     return await this.roleService.restoreRole(params.roleId)
   }

@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe, Query } from '@nestjs/common'
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  ParseIntPipe,
+  Query,
+  HttpStatus,
+  HttpCode,
+} from '@nestjs/common'
 import { CategoryService } from './category.service'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
@@ -6,7 +18,12 @@ import { ZodSerializerDto } from 'nestjs-zod'
 import { CategoryResDTO, CreateCategoryDTO, GetCategoriesResDTO, UpdateCategoryDTO } from './dto/category.dto'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { parseSkipTake } from 'src/shared/utils/pagination.util'
+import { ApiTags, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiBody } from '@nestjs/swagger'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 
+@ApiTags('Category')
 @Controller('category')
 export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
@@ -23,7 +40,11 @@ export class CategoryController {
    */
   @Post()
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create category', description: 'Create a new category.' })
+  @ApiBody({ type: CreateCategoryDTO })
   @ZodSerializerDto(CategoryResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.CATEGORY.CREATED, CategoryResDTO)
   async create(@Body() body: CreateCategoryDTO, @ActiveUser('userId') userId: number) {
     return this.categoryService.createCategory(body, userId)
   }
@@ -41,7 +62,12 @@ export class CategoryController {
    */
   @Patch(':id')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Update category', description: 'Update an existing category by ID.' })
+  @ApiParam({ name: 'id', type: Number, description: 'Category ID' })
+  @ApiBody({ type: UpdateCategoryDTO })
   @ZodSerializerDto(CategoryResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CATEGORY.UPDATED, CategoryResDTO)
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdateCategoryDTO,
@@ -60,6 +86,13 @@ export class CategoryController {
    */
   @Delete(':id')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Delete category (soft)',
+    description: 'Marks the category as deleted and sets `deletedAt` (not a hard delete).',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Category ID' })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CATEGORY.DELETED)
   async delete(@Param('id', ParseIntPipe) id: number) {
     return this.categoryService.deleteCategory(id)
   }
@@ -73,6 +106,11 @@ export class CategoryController {
    */
   @Get(':id')
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Get category detail', description: 'Get one category by ID.' })
+  @ApiParam({ name: 'id', type: Number, description: 'Category ID' })
+  @ZodSerializerDto(CategoryResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CATEGORY.DETAIL, CategoryResDTO)
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.categoryService.findOne(id)
   }
@@ -89,6 +127,15 @@ export class CategoryController {
    */
   @Get()
   @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List categories (paginated)',
+    description: 'Supports `skip` & `take` for pagination. Returns data + pagination metadata.',
+  })
+  @ApiQuery({ name: 'skip', required: false, type: Number, description: 'Records to skip' })
+  @ApiQuery({ name: 'take', required: false, type: Number, description: 'Records to take' })
+  @ZodSerializerDto(GetCategoriesResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CATEGORY.LIST, GetCategoriesResDTO)
   async listCategories(
     @ActiveUser('userId') userId: number,
     @Query('skip') skip?: string,

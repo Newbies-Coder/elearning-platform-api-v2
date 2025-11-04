@@ -20,7 +20,12 @@ import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 import { MessageResDTO } from 'src/shared/dto/response.dto'
+import { ApiBody, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger'
+import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
+import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 
+@ApiTags('Course')
 @Controller('course')
 export class CourseController {
   constructor(private readonly courseService: CourseService) {}
@@ -42,7 +47,13 @@ export class CourseController {
   @Post()
   @RequireSellerRole()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create course',
+    description: 'Create a new course (seller only).',
+  })
+  @ApiBody({ type: CreateCourseDTO })
   @ZodSerializerDto(CreateCourseResDTO)
+  @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.COURSE.CREATED, CreateCourseResDTO)
   createCourse(@ActiveUser('userId') userId: number, @Body() body: CreateCourseDTO): Promise<CreateCourseResType> {
     return this.courseService.createCourse(userId, body)
   }
@@ -62,8 +73,15 @@ export class CourseController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Patch(':id')
   @RequireSellerRole()
-  @ZodSerializerDto(UpdateCourseResDTO)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Update course',
+    description: 'Update an existing course by ID (seller only).',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ApiBody({ type: UpdateCourseDTO })
+  @ZodSerializerDto(UpdateCourseResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.UPDATED, UpdateCourseResDTO)
   updateCourse(
     @Param('id', ParseIntPipe) id: number,
     @ActiveUser('userId') userId: number,
@@ -75,8 +93,14 @@ export class CourseController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @RequireSellerRole()
   @Delete(':id')
-  @ZodSerializerDto(MessageResDTO)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Delete course (soft)',
+    description: 'Soft delete a course; sets deletedAt (seller only).',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.DELETED, MessageResDTO)
   deleteCourse(
     @Param('id', ParseIntPipe) id: number,
     @ActiveUser('userId') userId: number,
@@ -87,8 +111,14 @@ export class CourseController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @RequireSellerRole()
   @Patch(':id/restore')
-  @ZodSerializerDto(MessageResDTO)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Restore course',
+    description: 'Restore a previously soft-deleted course (seller only).',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ZodSerializerDto(MessageResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.RESTORED, MessageResDTO)
   restoreCourse(
     @Param('id', ParseIntPipe) id: number,
     @ActiveUser('userId') userId: number,
@@ -111,8 +141,14 @@ export class CourseController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @RequireSellerRole()
   @Get(':id')
-  @ZodSerializerDto(GetCourseResDTO)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get course detail',
+    description: 'Fetch detailed information of a course (seller only).',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ZodSerializerDto(GetCourseResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.DETAIL, GetCourseResDTO)
   getCourseById(@Param('id', ParseIntPipe) id: number, @ActiveUser('userId') userId: number) {
     return this.courseService.getCourseById(userId, id)
   }
@@ -133,8 +169,13 @@ export class CourseController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @RequireSellerRole()
   @Get()
-  @ZodSerializerDto(ListCourseResDTO)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List courses',
+    description: 'List courses with pagination and optional filters (seller only).',
+  })
+  @ZodSerializerDto(ListCourseResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.LIST, ListCourseResDTO)
   listCourses(@ActiveUser('userId') userId: number, @Query() query: ListCourseQueryDTO) {
     return this.courseService.listCourses(userId, query)
   }
@@ -154,8 +195,14 @@ export class CourseController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @RequireSellerRole()
   @Get(':id/builder')
-  @ZodSerializerDto(CourseBuilderResDTO)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get course builder metadata',
+    description: 'Basic builder info with module/lesson counts (seller only).',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ZodSerializerDto(CourseBuilderResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.BUILDER, CourseBuilderResDTO)
   getCourseBuilder(@Param('id', ParseIntPipe) id: number, @ActiveUser('userId') userId: number) {
     return this.courseService.getCourseBuilder(userId, id)
   }
@@ -176,8 +223,15 @@ export class CourseController {
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @RequireAdminRole()
   @Patch(':id/status')
-  @ZodSerializerDto(UpdateCourseStatusResDTO)
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Update course status',
+    description: 'Manually update course status (admin only).',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ApiBody({ type: UpdateCourseStatusDTO })
+  @ZodSerializerDto(UpdateCourseStatusResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.STATUS_UPDATED, UpdateCourseStatusResDTO)
   updateCourseStatus(
     @Param('id', ParseIntPipe) id: number,
     @ActiveUser('userId') userId: number,
