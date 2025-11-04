@@ -45,7 +45,7 @@ export interface QuizContext {
   userId: number
   courseId: number
   moduleId: number
-  lessonId: number
+  lessonId?: number
   quizId?: number
   questionId?: number
   optionId?: number
@@ -71,10 +71,11 @@ export class QuizzRepository {
   /**
    * Ensures that the given user owns the target entity (lesson or quiz).
    */
-  private async assertOwnership(ctx: QuizContext, entityType: 'lesson' | 'quiz'): Promise<void> {
+  private async assertOwnership(ctx: QuizContext, entityType: 'lesson' | 'quiz' | 'module'): Promise<void> {
     const { userId, courseId, moduleId, lessonId, quizId } = ctx
     await this.validation.validateUserStatus(userId)
 
+    // Verify ownership for a lesson
     if (entityType === 'lesson') {
       const lesson = await this.prisma.lesson.findFirst({
         where: {
@@ -92,21 +93,51 @@ export class QuizzRepository {
       if (!lesson) throw LessonNotFoundOrForbiddenException
     }
 
+    // Verify ownership for a module (used when quiz belongs to a module directly)
+    if (entityType === 'module') {
+      const mod = await this.prisma.module.findFirst({
+        where: {
+          id: moduleId,
+          isDelete: false,
+          course: { id: courseId, createdById: userId, isDelete: false },
+        },
+        select: { id: true },
+      })
+      if (!mod) throw LessonNotFoundOrForbiddenException // Replace with ModuleNotFoundOrForbiddenException if available
+    }
+
+    //  Verify ownership for a quiz (quiz can belong either to a lesson or a module)
     if (entityType === 'quiz') {
       const quiz = await this.prisma.quizz.findFirst({
         where: {
           id: quizId,
-          lessonId,
-          lesson: {
-            id: lessonId,
-            deletedAt: null,
-            chapterId: moduleId,
-            module: {
-              id: moduleId,
-              isDelete: false,
-              course: { id: courseId, createdById: userId, isDelete: false },
+          // remove deletedAt: null → để nó tìm luôn cả soft-deleted quiz
+          OR: [
+            // Case 1: Quiz is attached to a lesson
+            lessonId
+              ? {
+                  lessonId,
+                  lesson: {
+                    id: lessonId,
+                    deletedAt: null,
+                    chapterId: moduleId,
+                    module: {
+                      id: moduleId,
+                      isDelete: false,
+                      course: { id: courseId, createdById: userId, isDelete: false },
+                    },
+                  },
+                }
+              : undefined,
+            // Case 2: Quiz is attached directly to a module
+            {
+              module: {
+                id: moduleId,
+                isDelete: false,
+                course: { id: courseId, createdById: userId, isDelete: false },
+              },
             },
-          },
+          ].filter(Boolean) as any,
         },
         select: { id: true },
       })
@@ -135,11 +166,20 @@ export class QuizzRepository {
    * @example await createQuiz({ userId: 1, lessonId: 10 }, { title: 'New Quiz' });
    */
   async createQuiz(ctx: QuizContext, payload: CreateQuizType): Promise<QuizResType> {
-    await this.assertOwnership(ctx, 'lesson')
+    const isLessonParent = ctx.lessonId != null
+
+    if (isLessonParent) {
+      await this.assertOwnership(ctx, 'lesson')
+    } else {
+      if (ctx.moduleId == null) {
+        throw new Error('moduleId is required for module-level quizzes')
+      }
+      await this.assertOwnership(ctx, 'module')
+    }
 
     return this.prisma.quizz.create({
       data: {
-        lessonId: ctx.lessonId,
+        ...(isLessonParent ? { lessonId: ctx.lessonId! } : { moduleId: ctx.moduleId! }),
         title: payload.title,
         description: payload.description ?? null,
         status: payload.status ?? 'Draft',
@@ -201,10 +241,26 @@ export class QuizzRepository {
   /**
    * List quizzes of a lesson with pagination.
    */
+  /**
+   * Lists quizzes for either a lesson or a module.
+   * Supports pagination and unified ownership validation.
+   */
   async listQuizzes(ctx: QuizContext, query: PaginationQueryType): Promise<ListQuizResType> {
-    await this.assertOwnership(ctx, 'lesson')
+    const isLessonParent = ctx.lessonId != null
 
-    const where: Prisma.QuizzWhereInput = { lessonId: ctx.lessonId, deletedAt: null }
+    if (isLessonParent) {
+      await this.assertOwnership(ctx, 'lesson')
+    } else {
+      if (ctx.moduleId == null) {
+        throw new Error('moduleId is required for module-level quizzes')
+      }
+      await this.assertOwnership(ctx, 'module')
+    }
+
+    const where: Prisma.QuizzWhereInput = {
+      deletedAt: null,
+      ...(isLessonParent ? { lessonId: ctx.lessonId! } : { moduleId: ctx.moduleId! }),
+    }
 
     const [items, total] = await Promise.all([
       this.prisma.quizz.findMany({
@@ -508,7 +564,7 @@ export class QuizzRepository {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-      // Get the current option, ensure it belongs to the correct question & has not been deleted
+        // Get the current option, ensure it belongs to the correct question & has not been deleted
         const current = await tx.quizAnswerOption.findFirst({
           where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
           select: { id: true, optionOrder: true },
@@ -556,11 +612,19 @@ export class QuizzRepository {
   async deleteOption(ctx: QuizContext): Promise<{ message: string }> {
     await this.verifyAccess(ctx)
 
-    await this.prisma.quizAnswerOption.update({
-      where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
-      data: { deletedAt: new Date(), updatedById: ctx.userId },
-    })
-    return { message: QUIZ_ANSWER_OPTION_MESSAGES.DELETED }
+    try {
+      await this.prisma.quizAnswerOption.update({
+        where: { id: ctx.optionId!, questionId: ctx.questionId!, deletedAt: null },
+        data: { deletedAt: new Date(), updatedById: ctx.userId },
+      })
+      return { message: QUIZ_ANSWER_OPTION_MESSAGES.DELETED }
+    } catch (e) {
+      if (e instanceof PrismaClientKnownRequestError && e.code === 'P2025') {
+        // not found
+        throw QuizAnswerOptionNotFoundOrForbiddenException
+      }
+      throw e
+    }
   }
 
   /**

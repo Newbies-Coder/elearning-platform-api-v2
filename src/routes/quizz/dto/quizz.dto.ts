@@ -33,6 +33,14 @@ import {
   SaveQuizAnswerInputSchema,
   QuizAttemptQuestionsResSchema,
 } from '../quiz.model'
+// Module-level path params schemas (no lessonId)
+import {
+  ModuleQuizPathParamsSchema,
+  ModuleQuizIdPathParamsSchema,
+  ModuleQuizAttemptPathParamsSchema,
+  ModuleQuizQuestionPathParamsSchema,
+  ModuleQuizOptionPathParamsSchema,
+} from '../quiz.model'
 export class CreateQuizDTO extends createZodDto(CreateQuizInputSchema) {}
 export class CreateQuizResDTO extends createZodDto(CreateQuizResponseSchema) {}
 export class UpdateQuizDTO extends createZodDto(UpdateQuizInputSchema) {}
@@ -62,7 +70,7 @@ export class ListQuizAnswerOptionResDTO extends createZodDto(ListQuizAnswerOptio
 
 export class QuizOptionPathParamsDTO extends createZodDto(QuizOptionPathParamsSchema) {}
 
-//  DTO: QUIZ ATTEMPT 
+//  DTO: QUIZ ATTEMPT
 
 export class QuizAttemptResDTO extends createZodDto(QuizAttemptResponseSchema) {}
 export class ListQuizAttemptResDTO extends createZodDto(ListQuizAttemptResSchema) {}
@@ -75,3 +83,18 @@ const QuizAttemptFullPathParamsSchema = QuizAttemptPathParamsSchema.merge(QuizAt
 
 /** Used for routes with :attemptId to maintain style: const ctx = { userId, ...params } */
 export class QuizAttemptFullPathParamsDTO extends createZodDto(QuizAttemptFullPathParamsSchema) {}
+
+// Module-level: `/courses/:courseId/builder/modules/:moduleId/quizzes`
+export class ModuleQuizPathParamsDTO extends createZodDto(ModuleQuizPathParamsSchema) {}
+
+// Module-level: adds `quizId` for single quiz routes
+export class ModuleQuizIdPathParamsDTO extends createZodDto(ModuleQuizIdPathParamsSchema) {}
+
+// Module-level: adds `questionId` for question routes
+export class ModuleQuizQuestionPathParamsDTO extends createZodDto(ModuleQuizQuestionPathParamsSchema) {}
+
+// Module-level: adds `optionId` for option routes
+export class ModuleQuizOptionPathParamsDTO extends createZodDto(ModuleQuizOptionPathParamsSchema) {}
+
+// Module-level: attempt path params `/.../quizzes/:quizId/attempts`
+export class ModuleQuizAttemptPathParamsDTO extends createZodDto(ModuleQuizAttemptPathParamsSchema) {}
