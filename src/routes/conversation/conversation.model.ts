@@ -2,6 +2,13 @@ import z from 'zod'
 import { ConversationType, MessageType, ParticipantRole } from '@prisma/client'
 
 const CONTENT_MAX = 4000
+const PARTICIPANTS_MIN = 1
+
+const RequiredStringSchema = z
+  .string()
+  .min(1, { message: 'Field is required and must be at least 1 character' })
+  .max(CONTENT_MAX, { message: `Field must be at most ${CONTENT_MAX} characters` })
+  .refine((val) => val.trim().length > 0, { message: 'Field cannot be only whitespace' })
 
 export const ConversationSchema = z.object({
   id: z.number().int(),
@@ -17,9 +24,11 @@ export const ConversationSchema = z.object({
 
 export const CreateConversationBodySchema = z.object({
   type: z.nativeEnum(ConversationType),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  participantIds: z.array(z.number().int()).min(1, 'At least one participant'),
+  title: RequiredStringSchema.optional(),
+  description: RequiredStringSchema.optional(),
+  participantIds: z
+    .array(z.number().int())
+    .min(PARTICIPANTS_MIN, { message: `At least ${PARTICIPANTS_MIN} participant required` }),
 })
 
 export const UpdateConversationBodySchema = z
@@ -33,11 +42,11 @@ export const UpdateConversationBodySchema = z
 
 export const MessageSchema = z.object({
   id: z.number().int(),
-  conversationId: z.number().int(), 
+  conversationId: z.number().int(),
   senderId: z.number().int().nullable(),
   content: z.string(),
   messageType: z.nativeEnum(MessageType),
-  attachments: z.any().nullable(),
+  attachments: z.any().optional(),
   replyToMessageId: z.number().int().nullable(),
   editedAt: z.date().nullable(),
   deletedAt: z.date().nullable(),
@@ -46,10 +55,10 @@ export const MessageSchema = z.object({
 })
 
 export const SendMessageBodySchema = z.object({
-  content: z.string().min(1).max(CONTENT_MAX),
+  content: RequiredStringSchema,
   messageType: z.nativeEnum(MessageType).default(MessageType.TEXT),
   replyToMessageId: z.number().int().optional(),
-  attachments: z.any().optional(),
+  attachments: z.array(z.object({ url: z.string().url() })).optional(),
 })
 
 export const ListMessagesQuerySchema = z.object({

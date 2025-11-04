@@ -13,7 +13,7 @@ import {
   MessageNotFoundException,
   UserNotInConversationException,
 } from './conversation.error'
-import { ParticipantRole } from '@prisma/client'
+import { ParticipantRole, Prisma } from '@prisma/client'
 
 export const CONVERSATION_DEFAULT_SELECT = {
   id: true,
@@ -55,12 +55,14 @@ export class ConversationRepository {
    * @param userId - ID of the user
    * @throws UserNotInConversationException
    */
-  async ensureMember(conversationId: number, userId: number) {
-    const p = await this.prismaService.conversationParticipant.findUnique({
+  async verifyMember(conversationId: number, userId: number): Promise<void> {
+    const participant = await this.prismaService.conversationParticipant.findUnique({
       where: { conversationId_userId: { conversationId, userId } },
       select: { id: true },
     })
-    if (!p) throw UserNotInConversationException
+    if (!participant) {
+      throw UserNotInConversationException
+    }
   }
 
   /**
@@ -71,23 +73,23 @@ export class ConversationRepository {
    * @returns Newly created conversation record
    */
   async createConversation(data: CreateConversationBodyType, createdById: number): Promise<ConversationResponseType> {
-    const participantIds = data.participantIds.includes(createdById)
-      ? data.participantIds
-      : [...data.participantIds, createdById]
-    return this.prismaService.conversation.create({
-      data: {
-        type: data.type,
-        title: data.title ?? null,
-        description: data.description ?? null,
-        createdById,
-        participants: {
-          create: participantIds.map((uid) => ({
-            userId: uid,
-            role: uid === createdById ? ParticipantRole.MODERATOR : ParticipantRole.MEMBER,
-          })),
+    const participantIds = new Set([...data.participantIds, createdById])
+    return this.prismaService.$transaction(async (tx) => {
+      return tx.conversation.create({
+        data: {
+          type: data.type,
+          title: data.title ?? null,
+          description: data.description ?? null,
+          createdById,
+          participants: {
+            create: Array.from(participantIds).map((uid) => ({
+              userId: uid,
+              role: uid === createdById ? ParticipantRole.MODERATOR : ParticipantRole.MEMBER,
+            })),
+          },
         },
-      },
-      select: CONVERSATION_DEFAULT_SELECT,
+        select: CONVERSATION_DEFAULT_SELECT,
+      })
     })
   }
 
@@ -168,7 +170,7 @@ export class ConversationRepository {
    * @returns Newly created message record
    */
   async sendMessage(conversationId: number, userId: number, body: SendMessageBodyType): Promise<MessageResponseType> {
-    await this.ensureMember(conversationId, userId)
+    await this.verifyMember(conversationId, userId)
     return this.prismaService.message.create({
       data: {
         conversationId,
@@ -191,22 +193,18 @@ export class ConversationRepository {
    * @param take - Number of messages per page
    * @returns Paginated list of messages
    */
-  async listMessages(
-    conversationId: number,
-    userId: number,
-    skip: number = PAGINATION.DEFAULT_SKIP,
-    take: number = PAGINATION.DEFAULT_TAKE,
-  ) {
-    await this.ensureMember(conversationId, userId)
-    const [data, total] = await this.prismaService.$transaction([
+  async listMessages(conversationId: number, userId: number, skip: number = 0, take: number = 10) {
+    await this.verifyMember(conversationId, userId)
+    const where: Prisma.MessageWhereInput = { conversationId, deletedAt: null }
+    const [data, total] = await Promise.all([
       this.prismaService.message.findMany({
-        where: { conversationId, isDeleted: false },
-        orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+        where,
+        orderBy: { sentAt: 'desc' },
         skip,
         take,
         select: MESSAGE_DEFAULT_SELECT,
       }),
-      this.prismaService.message.count({ where: { conversationId, isDeleted: false } }),
+      this.prismaService.message.count({ where }),
     ])
     return {
       data,
@@ -243,11 +241,16 @@ export class ConversationRepository {
    */
   async markRead(messageId: number, userId: number) {
     const msg = await this.findMessageById(messageId)
-    await this.ensureMember(msg.conversationId, userId)
+    await this.verifyMember(msg.conversationId, userId)
     return this.prismaService.messageRead.upsert({
       where: { messageId_userId: { messageId, userId } },
       create: { messageId, userId },
       update: { readAt: new Date() },
+      include: {
+        message: {
+          select: { conversationId: true },
+        },
+      },
     })
   }
 
@@ -262,7 +265,7 @@ export class ConversationRepository {
    */
   async react(messageId: number, userId: number, emoji: string) {
     const msg = await this.findMessageById(messageId)
-    await this.ensureMember(msg.conversationId, userId)
+    await this.verifyMember(msg.conversationId, userId)
     return this.prismaService.messageReaction.upsert({
       where: { messageId_userId_emoji: { messageId, userId, emoji } },
       create: { messageId, userId, emoji },
@@ -280,7 +283,7 @@ export class ConversationRepository {
    */
   async unreact(messageId: number, userId: number, emoji: string) {
     const msg = await this.findMessageById(messageId)
-    await this.ensureMember(msg.conversationId, userId)
+    await this.verifyMember(msg.conversationId, userId)
     return this.prismaService.messageReaction.deleteMany({
       where: { messageId, userId, emoji },
     })

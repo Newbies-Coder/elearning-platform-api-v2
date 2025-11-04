@@ -1,3 +1,4 @@
+import { ThrottlerGuard } from '@nestjs/throttler'
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -10,13 +11,14 @@ import { Server, Socket } from 'socket.io'
 import { ConversationService } from './conversation.service'
 import { JwtService } from '@nestjs/jwt'
 import { socketAuth } from './socket-auth.middleware'
-import { forwardRef, Inject } from '@nestjs/common'
+import { forwardRef, Inject, UseGuards } from '@nestjs/common'
 import {
   MessageType,
   MessageTypeValue,
   ReactionAction,
   ReactionActionValue,
 } from 'src/shared/constants/conversation.constant'
+import { ConfigService } from '@nestjs/config'
 
 /**
  * WebSocket gateway responsible for handling real-time chat features,
@@ -34,6 +36,7 @@ export class ConversationGateway implements OnGatewayInit {
     @Inject(forwardRef(() => ConversationService))
     private readonly conversationService: ConversationService,
     private readonly jwt: JwtService,
+    private readonly config: ConfigService,
   ) {}
 
   /**
@@ -44,7 +47,19 @@ export class ConversationGateway implements OnGatewayInit {
    * @param server - The initialized Socket.IO server instance
    */
   afterInit(server: Server) {
-    server.use(socketAuth(this.jwt))
+    server.use(socketAuth(this.jwt, this.config))
+  }
+
+  async handleDisconnect(socket: Socket) {
+    const userId = socket.data?.userId
+    if (!userId) return
+
+    for (const room of socket.rooms) {
+      if (room === socket.id) continue
+      if (room.startsWith('conv-')) {
+        this.io.to(room).emit('userLeft', { userId })
+      }
+    }
   }
 
   /**
@@ -57,12 +72,17 @@ export class ConversationGateway implements OnGatewayInit {
    * @param body.conversationId - The ID of the conversation to join
    * @param socket - The connected socket instance
    */
+  // @UseGuards(ThrottlerGuard)
   @SubscribeMessage('joinConversation')
   async join(@MessageBody() body: { conversationId: number }, @ConnectedSocket() socket: Socket) {
-    const userId = socket.data.userId
-    await this.conversationService.ensureMember(body.conversationId, userId)
-    socket.join(`conv-${body.conversationId}`)
-    this.io.to(`conv-${body.conversationId}`).emit('userJoined', { userId })
+    try {
+      const userId = socket.data.userId
+      await this.conversationService.ensureMember(body.conversationId, userId)
+      socket.join(`conv-${body.conversationId}`)
+      this.io.to(`conv-${body.conversationId}`).emit('userJoined', { userId })
+    } catch (error) {
+      socket.emit('error', { message: error.message })
+    }
   }
 
   /**
@@ -78,17 +98,24 @@ export class ConversationGateway implements OnGatewayInit {
    * @param socket - The connected socket instance
    * @returns The created message record
    */
+  // @UseGuards(ThrottlerGuard)
   @SubscribeMessage('sendMessage')
   async send(
     @MessageBody() body: { conversationId: number; content: string; messageType?: MessageTypeValue },
     @ConnectedSocket() socket: Socket,
   ) {
-    const userId = socket.data.userId
-    const msg = await this.conversationService.sendMessage(body.conversationId, userId, {
-      content: body.content,
-      messageType: body.messageType ?? MessageType.TEXT,
-    } as any)
-    return msg
+    try {
+      const userId = socket.data.userId
+      const msg = await this.conversationService.sendMessage(body.conversationId, userId, {
+        content: body.content,
+        messageType: body.messageType ?? MessageType.TEXT,
+      })
+      //this.io.to(`conv-${body.conversationId}`).emit('newMessage', msg)
+      return msg
+    } catch (error) {
+       console.error('sendMessage error:', error);
+      socket.emit('error', { message: error.message })
+    }
   }
 
   /**
@@ -102,11 +129,18 @@ export class ConversationGateway implements OnGatewayInit {
    * @param socket - The connected socket instance
    * @returns The created MessageRead record
    */
+  // @UseGuards(ThrottlerGuard)
   @SubscribeMessage('readMessage')
   async read(@MessageBody() body: { messageId: number }, @ConnectedSocket() socket: Socket) {
-    const userId = socket.data.userId
-    const r = await this.conversationService.markRead(body.messageId, userId)
-    return r
+    try {
+      const userId = socket.data.userId
+      const readRecord = await this.conversationService.markRead(body.messageId, userId)
+      const conversationId = readRecord.message.conversationId
+      this.io.to(`conv-${conversationId}`).emit('messageRead', { messageId: body.messageId, userId })
+      return readRecord
+    } catch (error) {
+      socket.emit('error', { message: error.message })
+    }
   }
 
   /**
@@ -121,13 +155,24 @@ export class ConversationGateway implements OnGatewayInit {
    * @param socket - The connected socket instance
    * @returns The created or removed reaction record
    */
+  // @UseGuards(ThrottlerGuard)
   @SubscribeMessage('reaction')
   async reaction(
     @MessageBody() body: { messageId: number; emoji: string; type: ReactionActionValue },
     @ConnectedSocket() socket: Socket,
   ) {
-    const userId = socket.data.userId
-    if (body.type === ReactionAction.ADD) return this.conversationService.react(body.messageId, userId, body.emoji)
-    return this.conversationService.unreact(body.messageId, userId, body.emoji)
+    try {
+      const userId = socket.data.userId
+      let reactionRecord
+      if (body.type === ReactionAction.ADD) {
+        reactionRecord = await this.conversationService.react(body.messageId, userId, body.emoji)
+      } else {
+        reactionRecord = await this.conversationService.unreact(body.messageId, userId, body.emoji)
+      }
+      // this.io.to(`conv-${reactionRecord.conversationId}`).emit('reactionUpdated', reactionRecord)
+      return reactionRecord
+    } catch (error) {
+      socket.emit('error', { message: error.message })
+    }
   }
 }

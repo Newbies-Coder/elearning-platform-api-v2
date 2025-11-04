@@ -21,10 +21,15 @@ import { ModuleModule } from './routes/module/module.module'
 import { LessonModule } from './routes/lesson/lesson.module'
 import { CouponModule } from './routes/coupon/coupon.module'
 import { CategoryModule } from './routes/category/category.module'
-import { QuizzModule } from './routes/quizz/quizz.module';
+import { QuizzModule } from './routes/quizz/quizz.module'
 import { HashtagModule } from './routes/hashtag/hashtag.module'
 import { FeedbackModule } from './routes/feedback/feedback.module'
 import { ConversationModule } from './routes/conversation/conversation.module'
+import { ThrottlerModule } from '@nestjs/throttler'
+
+
+const TIME_THROTTLER = 60
+const LIMIT_THROTTLER = 20
 
 @Module({
   imports: [
@@ -47,7 +52,15 @@ import { ConversationModule } from './routes/conversation/conversation.module'
     QuizzModule,
     HashtagModule,
     FeedbackModule,
-    ConversationModule
+    ConversationModule,
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          ttl: TIME_THROTTLER,
+          limit: LIMIT_THROTTLER,
+        },
+      ],
+    }),
   ],
   controllers: [],
   providers: [

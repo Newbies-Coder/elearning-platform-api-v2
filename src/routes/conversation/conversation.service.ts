@@ -30,7 +30,7 @@ export class ConversationService {
    * @param userId - The user ID
    */
   async ensureMember(conversationId: number, userId: number) {
-    return this.conservationRepository.ensureMember(conversationId, userId)
+    return this.conservationRepository.verifyMember(conversationId, userId)
   }
 
   /**
