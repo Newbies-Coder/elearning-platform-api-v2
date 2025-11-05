@@ -27,6 +27,7 @@ import { FeedbackModule } from './routes/feedback/feedback.module'
 import { ConversationModule } from './routes/conversation/conversation.module'
 import { ThrottlerModule } from '@nestjs/throttler'
 import { CartModule } from './routes/cart/cart.module';
+import { WishlistModule } from './routes/wishlist/wishlist.module';
 
 
 const TIME_THROTTLER = 60
@@ -63,6 +64,7 @@ const LIMIT_THROTTLER = 20
       ],
     }),
     CartModule,
+    WishlistModule,
   ],
   controllers: [],
   providers: [

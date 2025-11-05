@@ -1,6 +1,28 @@
 import { HttpStatusCode } from '../swagger/swagger.interface'
 
 export const RESPONSE_MESSAGES = {
+  WISHLIST: {
+    LIST: {
+      statusCode: 200,
+      message: 'Wishlist list retrieved successfully',
+      description: 'The wishlist items were fetched successfully.',
+    },
+    ADDED: {
+      statusCode: 201,
+      message: 'Added to wishlist',
+      description: 'The course was added to wishlist.',
+    },
+    REMOVED: {
+      statusCode: 200,
+      message: 'Removed from wishlist',
+      description: 'The course was removed from wishlist.',
+    },
+    CLEARED: {
+      statusCode: 200,
+      message: 'Wishlist cleared',
+      description: 'All wishlist items were cleared.',
+    },
+  },
   CART: {
     LIST: {
       statusCode: HttpStatusCode.OK,
