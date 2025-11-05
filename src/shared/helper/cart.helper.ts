@@ -28,15 +28,16 @@ type CourseWithJoins = Course & {
 }
 
 /**
- * Safely convert Prisma Decimal or other unknown numeric values to string,
- * ensuring price precision is not lost during JSON serialization.
- *
- * @param v - The value to convert
- * @returns String or number representation of the value
+ * Converts price to display string, handles Decimal safely.
+ * @param v - Price value (number/string/Decimal).
+ * @returns String price.
+ * @example toDisplayPrice(new Decimal(10.5)) -> '10.5'
  */
-export function toDisplayPrice(v: unknown): string | number {
-  // @ts-ignore
-  return v && typeof v === 'object' && typeof v.toString === 'function' ? v.toString() : (v as any)
+export function toDisplayPrice(v: number | string | { toString: () => string }): string {
+  if (typeof v === 'number') return v.toString()
+  if (typeof v === 'string') return v
+  if (typeof v.toString === 'function') return v.toString()
+  throw new Error('Invalid price type')
 }
 
 /**
