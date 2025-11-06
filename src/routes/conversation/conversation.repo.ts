@@ -15,8 +15,8 @@ import {
 } from './conversation.error'
 import { MessageType, ParticipantRole, Prisma } from '@prisma/client'
 
-const LIST_MEDIA_SKIP = 0
-const LIST_MEDIA_TAKE = 20
+const LIST_MESSAGES_SKIP = 0
+const LIST_MESSAGES_TAKE = 20
 const LIST_MEMBERS_SKIP = 0
 const LIST_MEMBERS_TAKE = 50
 
@@ -44,6 +44,13 @@ export const MESSAGE_DEFAULT_SELECT = {
   deletedAt: true,
   deletedById: true,
   sentAt: true,
+} as const
+
+const MEMBER_PUBLIC_SELECT = {
+  userId: true,
+  role: true,
+  joinedAt: true,
+  user: { select: { id: true, fullname: true, email: true, avatar: true } },
 } as const
 
 @Injectable()
@@ -292,6 +299,30 @@ export class ConversationRepository {
     })
   }
 
+  private buildMessageSearchWhere(
+    conversationId: number,
+    options: {
+      senderId?: number
+      dateFrom?: string
+      dateTo?: string
+      text?: string
+      type?: MessageType
+      onlyWithAttachments?: boolean
+    },
+  ): Prisma.MessageWhereInput {
+    const where: Prisma.MessageWhereInput = { conversationId, deletedAt: null }
+    if (options.senderId !== undefined) where.senderId = options.senderId
+    if (options.type) where.messageType = options.type
+    if (options.dateFrom || options.dateTo) {
+      where.sentAt = {}
+      if (options.dateFrom) where.sentAt.gte = new Date(options.dateFrom)
+      if (options.dateTo) where.sentAt.lte = new Date(options.dateTo)
+    }
+    if (options.text) where.content = { contains: options.text, mode: 'insensitive' }
+    if (options.onlyWithAttachments) where.attachments = { not: Prisma.DbNull }
+    return where
+  }
+
   /**
    * Search messages within a specific conversation using flexible filters and pagination.
    *
@@ -322,45 +353,9 @@ export class ConversationRepository {
     } = {},
   ) {
     await this.verifyMember(conversationId, userId)
-
-    const {
-      skip = LIST_MEDIA_SKIP,
-      take = LIST_MEDIA_TAKE,
-      senderId,
-      dateFrom,
-      dateTo,
-      text,
-      type,
-      onlyWithAttachments = true,
-    } = options
-
-    const where: Prisma.MessageWhereInput = {
-      conversationId,
-      deletedAt: null,
-    }
-
-    if (senderId !== undefined) {
-      where.senderId = senderId
-    }
-
-    if (type) {
-      where.messageType = type
-    }
-
-    if (dateFrom || dateTo) {
-      where.sentAt = {}
-      if (dateFrom) where.sentAt.gte = new Date(dateFrom)
-      if (dateTo) where.sentAt.lte = new Date(dateTo)
-    }
-
-    if (text) {
-      where.content = { contains: text, mode: 'insensitive' }
-    }
-
-    if (onlyWithAttachments) {
-      where.AND = [{ attachments: { not: Prisma.JsonNull } }, { attachments: { not: Prisma.DbNull } }]
-    }
-
+    const skip = options.skip ?? LIST_MESSAGES_SKIP
+    const take = options.take ?? LIST_MESSAGES_TAKE
+    const where = this.buildMessageSearchWhere(conversationId, options)
     const [data, total] = await Promise.all([
       this.prismaService.message.findMany({
         where,
@@ -371,7 +366,6 @@ export class ConversationRepository {
       }),
       this.prismaService.message.count({ where }),
     ])
-
     return {
       data,
       pagination: {
@@ -397,23 +391,18 @@ export class ConversationRepository {
    */
   async listMembers(conversationId: number, userId: number, skip = LIST_MEMBERS_SKIP, take = LIST_MEMBERS_TAKE) {
     await this.verifyMember(conversationId, userId)
-
-    const [data, total] = await this.prismaService.$transaction([
+    skip = skip ?? LIST_MEMBERS_SKIP
+    take = take ?? LIST_MEMBERS_TAKE
+    const [data, total] = await Promise.all([
       this.prismaService.conversationParticipant.findMany({
         where: { conversationId },
         orderBy: { joinedAt: 'asc' },
         skip,
         take,
-        select: {
-          userId: true,
-          role: true,
-          joinedAt: true,
-          user: { select: { id: true, fullname: true, email: true, avatar: true } },
-        },
+        select: MEMBER_PUBLIC_SELECT,
       }),
       this.prismaService.conversationParticipant.count({ where: { conversationId } }),
     ])
-
     return {
       data,
       pagination: {
