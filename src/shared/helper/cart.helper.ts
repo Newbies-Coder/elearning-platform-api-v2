@@ -30,15 +30,16 @@ type CourseWithJoins = Course & {
 }
 
 /**
- * Safely convert Prisma Decimal or other unknown numeric values to string,
+ * Safely convert Prisma Decimal or other unknown numeric values to a displayable form,
  * ensuring price precision is not lost during JSON serialization.
  */
 export function toDisplayPrice(v: unknown): string | number {
+  // If Prisma Decimal or any object with toString(), use it; otherwise return the raw value.
   // @ts-ignore
   return v && typeof v === 'object' && typeof (v as any).toString === 'function' ? (v as any).toString() : (v as any)
 }
 
-/** Convert an unknown price to a numeric value for calculations. */
+/** Convert an unknown price to a numeric value for calculations (floored to avoid fractions). */
 export function toNumberPrice(v: unknown): number {
   const s = toDisplayPrice(v)
   if (typeof s === 'number') return Math.floor(s)
@@ -122,10 +123,10 @@ export function calcDiscountAmount(
   const kind = normalizeCouponKind(discountType)
 
   if (kind === 'PERCENT') {
-    // discountAmount is a percentage value, round down to stabilize display
+    // discountAmount is a percentage value; floor to stabilize totals
     return Math.floor((price * discountAmount) / 100)
   }
-  // AMOUNT (Fixed): deduct up to the base price, round down
+  // AMOUNT (Fixed): cap at base price; floor to avoid fractions
   return Math.min(price, Math.floor(discountAmount))
 }
 
@@ -135,7 +136,7 @@ export function buildPricing(originalPrice: number, discount: number) {
   return { originalPrice, discount, finalPrice }
 }
 
-/** Basic valid-coupon filter condition (ignores quota/per-user for now). */
+/** Basic valid-coupon filter condition (ignores global/per-user quota for now). */
 function buildCouponWhere(courseId: number) {
   return {
     isDelete: false,
@@ -178,9 +179,9 @@ type ChosenCoupon = {
 }
 
 /**
- * Choose coupon:
+ * Coupon selection strategy:
  * - If couponCode is provided and valid, apply it.
- * - Otherwise, automatically select the coupon that offers the highest discount.
+ * - Otherwise, automatically choose the coupon giving the highest discount.
  * Returns normalized kind.
  */
 export async function chooseCoupon(

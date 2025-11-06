@@ -191,35 +191,36 @@ export class CartRepository {
       const course = await this.findApprovedCourse(tx, courseId)
       await this.ensureNotOwned(tx, userId, courseId)
 
+      // Enroll immediately if course is free
       if (course.isFree) {
         await this.enrollFreeCourse(tx, userId, courseId)
-        return { added: false, enrolled: true, item: undefined, message: CART_MESSAGES.ENROLLED_FREE }
+        return {
+          added: false,
+          enrolled: true,
+          item: undefined,
+          message: CART_MESSAGES.ENROLLED_FREE,
+        }
       }
 
-      const existed = await tx.cart.findFirst({ where: { userId, courseId, isDelete: false } })
-      if (existed) throw new ConflictException(CART_MESSAGES.ITEM_EXISTS)
+      // Check if item already exists in cart
+      const existing = await tx.cart.findFirst({
+        where: { userId, courseId, isDelete: false },
+      })
+      if (existing) {
+        throw new ConflictException(CART_MESSAGES.ITEM_EXISTS)
+      }
 
-      try {
-        const row = await tx.cart.create({
-          data: { userId, courseId, createdById: userId },
-          select: CART_ROW_SELECT,
-        })
+      // Add to cart
+      const row = await tx.cart.create({
+        data: { userId, courseId, createdById: userId },
+        select: CART_ROW_SELECT,
+      })
 
-        const base = mapCartRowToItem(row)
-        const { pricing, bestCoupon } = await computePricingAndBestCoupon(this.prisma, userId, {
-          courseId: base.course.id,
-          isFree: base.course.isFree,
-          price: base.course.price,
-          couponCode, 
-        })
-
-        const item: CartItemResponseType = { ...base, pricing, bestCoupon }
-        return { added: true, enrolled: false, item, message: CART_MESSAGES.ADDED }
-      } catch (e) {
-        if ((e as PrismaClientKnownRequestError)?.code === 'P2002') {
-          throw new ConflictException(CART_MESSAGES.ITEM_EXISTS)
-        }
-        throw e
+      return {
+        added: true,
+        enrolled: false,
+        item: mapCartRowToItem(row),
+        message: CART_MESSAGES.ADDED,
       }
     })
   }
