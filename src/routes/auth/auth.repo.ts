@@ -26,7 +26,7 @@ export class AuthRepository {
    * @returns Promise resolving to the created user without sensitive fields (password, totpSecret)
    */
   async createUser(
-    user: Pick<UserType, 'email' | 'fullname' | 'password' | 'phoneNumber' | 'roleId'>,
+    user: Pick<UserType, 'email' | 'fullname' | 'password' | 'phoneNumber' | 'roleId' | 'status'>,
   ): Promise<Omit<UserType, 'password' | 'totpSecret'>> {
     return await this.prismaService.user.create({
       data: user,

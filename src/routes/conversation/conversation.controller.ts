@@ -10,6 +10,8 @@ import {
   Query,
   HttpStatus,
   HttpCode,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common'
 import { ConversationService } from './conversation.service'
 import { Auth } from 'src/shared/decorator/auth.decorator'
@@ -18,6 +20,7 @@ import { ZodSerializerDto } from 'nestjs-zod'
 import {
   ConversationResDTO,
   CreateConversationDTO,
+  ListMessagesFilterDTO,
   ListMessagesQueryDTO,
   MessageResDTO,
   ReactionDTO,
@@ -28,13 +31,38 @@ import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { parseSkipTake } from 'src/shared/utils/pagination.util'
 import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
 import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
-import { ApiTags, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiBody } from '@nestjs/swagger'
+import {
+  ApiTags,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiProperty,
+} from '@nestjs/swagger'
 import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { FileInterceptor } from '@nestjs/platform-express'
+import { CloudinaryService } from 'src/shared/services/cloudinary.service'
+
+/**
+ * Simple DTO used to describe the response of upload endpoints.
+ */
+class UploadUrlResDTO {
+  @ApiProperty({
+    example: 'https://res.cloudinary.com/<cloud_name>/image/upload/v1730859650/chat-uploads/abc.png',
+    description: 'Public HTTPS URL returned from Cloudinary for uploaded file',
+  })
+  url: string
+}
 
 @ApiTags('Conversation')
 @Controller('conversations')
 export class ConversationController {
-  constructor(private readonly conversationService: ConversationService) {}
+  constructor(
+    private readonly conversationService: ConversationService,
+    private readonly cloudinary: CloudinaryService,
+  ) {}
 
   /**
    * Create a new conversation (either private or group).
@@ -241,5 +269,159 @@ export class ConversationController {
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CONVERSATION.MARK_READ)
   async markRead(@Param('messageId', ParseIntPipe) messageId: number, @ActiveUser('userId') userId: number) {
     return this.conversationService.markRead(messageId, userId)
+  }
+
+  /**
+   * Upload an image to Cloudinary and return its public URL.
+   *
+   * @route POST /conversations/upload/image
+   * @auth Requires a valid bearer access token.
+   * @payload multipart/form-data with field "file" (binary). Only image types should be provided.
+   * @returns { url: string } - The Cloudinary secure_url for the uploaded image.
+   *
+   * Notes:
+   * - This endpoint expects an image file (e.g., jpeg/png/webp).
+   * - The file is processed and optimized (resize/rotate/compress) before upload in CloudinaryService.
+   */
+  @Post('upload/image')
+  @Auth([AuthTypes.BEARER])
+  @UseInterceptors(FileInterceptor('file'))
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Upload image',
+    description:
+      'Upload an image (multipart/form-data) to Cloudinary and return its public `secure_url`. ' +
+      'Field name: **file**. Supported: common image types (e.g., JPEG/PNG/WEBP).',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'Form data with a single image file in the "file" field.',
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+      required: ['file'],
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Image uploaded successfully',
+    type: UploadUrlResDTO,
+  })
+  async uploadImage(@UploadedFile() file: Express.Multer.File) {
+    const url = await this.cloudinary.uploadImage(file)
+    return { url }
+  }
+
+  /**
+   * Upload a PDF (or other raw docs if your service supports) to Cloudinary and return its public URL.
+   *
+   * @route POST /conversations/upload/pdf
+   * @auth Requires a valid bearer access token.
+   * @payload multipart/form-data with field "file" (binary). Default implementation accepts only PDF.
+   * @returns { url: string } - The Cloudinary secure_url for the uploaded document.
+   *
+   * Notes:
+   * - By default, CloudinaryService.uploadPdf currently validates and allows PDF only.
+   * - If you want to accept DOC/DOCX/PPT/PPTX, change the interceptor/service to use resource_type="raw"
+   *   and extend allowed MIME types & extensions accordingly.
+   */
+  @Post('upload/pdf')
+  @Auth([AuthTypes.BEARER])
+  @UseInterceptors(FileInterceptor('file'))
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Upload PDF document',
+    description:
+      'Upload a PDF file (multipart/form-data) to Cloudinary and return its public `secure_url`. ' +
+      'Field name: **file**. Default: only **application/pdf** is accepted by the service.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'Form data with a single PDF file in the "file" field.',
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+      required: ['file'],
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'PDF uploaded successfully',
+    type: UploadUrlResDTO,
+  })
+  async uploadPdf(@UploadedFile() file: Express.Multer.File) {
+    const url = await this.cloudinary.uploadPdf(file)
+    return { url }
+  }
+
+  /**
+   * Retrieve media or file messages from a specific conversation.
+   *
+   * @route GET /conversations/:conversationId/media
+   * @param conversationId - The ID of the conversation to fetch media from.
+   * @query senderId - (Optional) Filter messages by sender ID.
+   * @query dateFrom, dateTo - (Optional) Filter messages sent within a date range.
+   * @query text - (Optional) Search messages by content text.
+   * @query type - (Optional) Filter by message type (e.g., IMAGE, FILE).
+   * @query skip, take - (Optional) Pagination parameters.
+   * @auth Requires a valid bearer access token. The user must be a participant of the conversation.
+   * @returns A paginated list of messages that contain attachments (media/files) matching the filters.
+   */
+  @Get(':conversationId/media')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List media / search messages in a conversation',
+    description:
+      'Return media/file according to conversation; supports filters: senderId, dateFrom, dateTo, text, type (IMAGE|FILE), skip, take',
+  })
+  async listMedia(
+    @Param('conversationId', ParseIntPipe) conversationId: number,
+    @Query() query: ListMessagesFilterDTO,
+    @ActiveUser('userId') userId: number,
+  ) {
+    const { skip, take, senderId, dateFrom, dateTo, text, type } = query
+
+    const res = await this.conversationService.searchMessages(conversationId, userId, {
+      skip,
+      take,
+      senderId,
+      dateFrom,
+      dateTo,
+      text,
+      type,
+      onlyWithAttachments: true, // media endpoint
+    })
+
+    return res
+  }
+
+  /**
+   * Retrieve all members participating in a specific conversation.
+   *
+   * @route GET /conversations/:conversationId/members
+   * @param conversationId - The ID of the conversation.
+   * @query skip, take - Optional pagination parameters.
+   * @auth Requires a valid bearer access token. The caller must be a participant of the conversation.
+   * @returns A paginated list of members (userId, role, joinedAt, and user profile if available).
+   */
+  @Get(':conversationId/members')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'List members in a conversation' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  async listMembers(
+    @Param('conversationId', ParseIntPipe) conversationId: number,
+    @ActiveUser('userId') userId: number,
+    @Query('skip') skip?: string,
+    @Query('take') take?: string,
+  ) {
+    const { skip: s, take: t } = parseSkipTake(skip, take)
+    return this.conversationService.listMembers(conversationId, userId, s, t)
   }
 }

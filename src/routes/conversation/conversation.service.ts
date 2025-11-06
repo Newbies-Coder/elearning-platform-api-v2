@@ -13,6 +13,7 @@ import {
 } from './conversation.error'
 import { ConversationRepository } from './conversation.repo'
 import { ConversationGateway } from './conversation.gateway'
+import { MessageType } from '@prisma/client'
 
 @Injectable()
 export class ConversationService {
@@ -179,5 +180,50 @@ export class ConversationService {
     const m = await this.conservationRepository.findMessageById(messageId)
     this.conversationGateway.io.to(`conv-${m.conversationId}`).emit('reactionRemoved', { messageId, userId, emoji })
     return r
+  }
+
+  /**
+   * Search messages within a specific conversation using various filters.
+   *
+   * @param conversationId - The ID of the conversation to search messages in.
+   * @param userId - The ID of the current user (must be a participant in the conversation).
+   * @param options - Optional search and pagination filters:
+   *  - skip, take: Pagination parameters.
+   *  - senderId: Filter messages by sender.
+   *  - dateFrom, dateTo: Filter messages sent within a specific date range.
+   *  - text: Search messages containing a specific keyword (case-insensitive).
+   *  - type: Filter by message type (e.g., TEXT, IMAGE, FILE).
+   *  - onlyWithAttachments: If true, returns only messages that contain media or files.
+   *
+   * @returns A paginated list of messages that match the given filters, including metadata (page, total, etc.).
+   */
+  async searchMessages(
+    conversationId: number,
+    userId: number,
+    options: {
+      skip?: number
+      take?: number
+      senderId?: number
+      dateFrom?: string
+      dateTo?: string
+      text?: string
+      type?: MessageType
+      onlyWithAttachments?: boolean
+    },
+  ) {
+    return this.conservationRepository.searchMessages(conversationId, userId, options)
+  }
+
+  /**
+   * Retrieve a paginated list of members in a specific conversation.
+   *
+   * @param conversationId - The unique ID of the conversation.
+   * @param userId - The ID of the authenticated user making the request.
+   * @param skip - Number of records to skip for pagination.
+   * @param take - Number of records to retrieve per page.
+   * @returns A paginated list of participants (including user info and role).
+   */
+  async listMembers(conversationId: number, userId: number, skip: number, take: number) {
+    return this.conservationRepository.listMembers(conversationId, userId, skip, take)
   }
 }

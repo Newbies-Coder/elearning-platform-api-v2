@@ -13,7 +13,12 @@ import {
   MessageNotFoundException,
   UserNotInConversationException,
 } from './conversation.error'
-import { ParticipantRole, Prisma } from '@prisma/client'
+import { MessageType, ParticipantRole, Prisma } from '@prisma/client'
+
+const LIST_MEDIA_SKIP = 0
+const LIST_MEDIA_TAKE = 20
+const LIST_MEMBERS_SKIP = 0
+const LIST_MEMBERS_TAKE = 50
 
 export const CONVERSATION_DEFAULT_SELECT = {
   id: true,
@@ -35,9 +40,7 @@ export const MESSAGE_DEFAULT_SELECT = {
   messageType: true,
   attachments: true,
   replyToMessageId: true,
-  isEdited: true,
   editedAt: true,
-  isDeleted: true,
   deletedAt: true,
   deletedById: true,
   sentAt: true,
@@ -287,5 +290,138 @@ export class ConversationRepository {
     return this.prismaService.messageReaction.deleteMany({
       where: { messageId, userId, emoji },
     })
+  }
+
+  /**
+   * Search messages within a specific conversation using flexible filters and pagination.
+   *
+   * @param conversationId - The ID of the conversation to search messages in.
+   * @param userId - The ID of the current user; must be a member of the conversation.
+   * @param options - Optional search filters and pagination parameters:
+   *  - skip, take: Pagination parameters (default values are applied if not provided).
+   *  - senderId: Filter messages sent by a specific user.
+   *  - dateFrom, dateTo: Filter messages within a date range.
+   *  - text: Search messages containing a specific keyword (case-insensitive).
+   *  - type: Filter by message type (e.g., TEXT, IMAGE, FILE).
+   *  - onlyWithAttachments: When true (default), returns only messages that include media or file attachments.
+   *
+   * @returns A paginated list of messages matching the given filters, with pagination metadata (page, limit, total, totalPages).
+   */
+  async searchMessages(
+    conversationId: number,
+    userId: number,
+    options: {
+      skip?: number
+      take?: number
+      senderId?: number
+      dateFrom?: string
+      dateTo?: string
+      text?: string
+      type?: MessageType
+      onlyWithAttachments?: boolean
+    } = {},
+  ) {
+    await this.verifyMember(conversationId, userId)
+
+    const {
+      skip = LIST_MEDIA_SKIP,
+      take = LIST_MEDIA_TAKE,
+      senderId,
+      dateFrom,
+      dateTo,
+      text,
+      type,
+      onlyWithAttachments = true,
+    } = options
+
+    const where: Prisma.MessageWhereInput = {
+      conversationId,
+      deletedAt: null,
+    }
+
+    if (senderId !== undefined) {
+      where.senderId = senderId
+    }
+
+    if (type) {
+      where.messageType = type
+    }
+
+    if (dateFrom || dateTo) {
+      where.sentAt = {}
+      if (dateFrom) where.sentAt.gte = new Date(dateFrom)
+      if (dateTo) where.sentAt.lte = new Date(dateTo)
+    }
+
+    if (text) {
+      where.content = { contains: text, mode: 'insensitive' }
+    }
+
+    if (onlyWithAttachments) {
+      where.AND = [{ attachments: { not: Prisma.JsonNull } }, { attachments: { not: Prisma.DbNull } }]
+    }
+
+    const [data, total] = await Promise.all([
+      this.prismaService.message.findMany({
+        where,
+        orderBy: { sentAt: 'desc' },
+        skip,
+        take,
+        select: MESSAGE_DEFAULT_SELECT,
+      }),
+      this.prismaService.message.count({ where }),
+    ])
+
+    return {
+      data,
+      pagination: {
+        page: Math.floor(skip / take) + 1,
+        limit: take,
+        total,
+        totalPages: Math.ceil(total / take),
+      },
+    }
+  }
+
+  /**
+   * Retrieve a paginated list of all participants in a given conversation.
+   *
+   * @param conversationId - The ID of the conversation whose members will be listed.
+   * @param userId - The ID of the authenticated user requesting the data (must be a member of the conversation).
+   * @param skip - The number of records to skip for pagination (default: 0).
+   * @param take - The maximum number of records to return per page (default: 50).
+   *
+   * @returns An object containing:
+   *  - `data`: Array of participants with user info (id, fullname, email, avatar) and role.
+   *  - `pagination`: Metadata with page number, limit, total count, and total pages.
+   */
+  async listMembers(conversationId: number, userId: number, skip = LIST_MEMBERS_SKIP, take = LIST_MEMBERS_TAKE) {
+    await this.verifyMember(conversationId, userId)
+
+    const [data, total] = await this.prismaService.$transaction([
+      this.prismaService.conversationParticipant.findMany({
+        where: { conversationId },
+        orderBy: { joinedAt: 'asc' },
+        skip,
+        take,
+        select: {
+          userId: true,
+          role: true,
+          joinedAt: true,
+          user: { select: { id: true, fullname: true, email: true, avatar: true } },
+        },
+      }),
+      this.prismaService.conversationParticipant.count({ where: { conversationId } }),
+    ])
+
+    return {
+      data,
+      pagination: {
+        page: Math.floor(skip / take) + 1,
+        limit: take,
+        total,
+        totalPages: Math.ceil(total / take),
+      },
+    }
   }
 }
