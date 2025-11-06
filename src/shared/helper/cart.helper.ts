@@ -1,5 +1,7 @@
+import { NotFoundException } from '@nestjs/common'
 import { Cart, Course, Teacher, User, PrismaClient, CouponDiscountType } from '@prisma/client'
 import { CartCourseMiniType } from 'src/routes/cart/cart.model'
+import { CART_MESSAGES } from '../constants/cart-message.constant'
 
 /**
  * Prisma SELECT object for minimal course data when joined with Cart.
@@ -107,9 +109,7 @@ export function mapCartRowToItem(row: CartRowForMap) {
   }
 }
 
-
- // PRICING & COUPON HELPERS
-
+// PRICING & COUPON HELPERS
 
 /** Calculate discount amount based on coupon type (supports PERCENT/AMOUNT/Percentage/Fixed). */
 export function calcDiscountAmount(
@@ -190,10 +190,12 @@ export async function chooseCoupon(
   basePrice: number,
   couponCode?: string,
 ): Promise<ChosenCoupon | null> {
-  const coupons = await findApplicableCoupons(prisma, userId, courseId)
-
   if (couponCode) {
-    const c = coupons.find((x) => x.code.toLowerCase() === couponCode.toLowerCase())
+    // Direct lookup by code with validity filter
+    const c = await prisma.coupon.findFirst({
+      where: { code: couponCode, ...buildCouponWhere(courseId) },
+      select: { code: true, discountType: true, discountAmount: true },
+    })
     if (!c) return null
     const kind = normalizeCouponKind(c.discountType)
     const off = calcDiscountAmount(basePrice, kind, c.discountAmount)
@@ -201,11 +203,15 @@ export async function chooseCoupon(
     return { code: c.code, kind, value: c.discountAmount, computedOff: off }
   }
 
+  // Auto-pick the best coupon when no code is provided
+  const coupons = await findApplicableCoupons(prisma, userId, courseId)
   let best: ChosenCoupon | null = null
   for (const c of coupons) {
     const kind = normalizeCouponKind(c.discountType)
     const off = calcDiscountAmount(basePrice, kind, c.discountAmount)
-    if (!best || off > best.computedOff) best = { code: c.code, kind, value: c.discountAmount, computedOff: off }
+    if (!best || off > best.computedOff) {
+      best = { code: c.code, kind, value: c.discountAmount, computedOff: off }
+    }
   }
   return best
 }
@@ -229,8 +235,19 @@ export async function computePricingAndBestCoupon(
   let best: ChosenCoupon | null = null
 
   if (!opt.isFree && basePrice > 0) {
-    best = await chooseCoupon(prisma, userId, opt.courseId, basePrice, opt.couponCode)
-    discount = best?.computedOff ?? 0
+    if (opt.couponCode) {
+      // Enforce "not found" / "not applicable" as 404 when a code is provided
+      best = await chooseCoupon(prisma, userId, opt.courseId, basePrice, opt.couponCode)
+      if (!best) {
+        // All comments in English as requested
+        throw new NotFoundException(CART_MESSAGES.COUPON_NOT_FOUND ?? 'Coupon not found')
+      }
+      discount = best.computedOff
+    } else {
+      // Auto-pick when no couponCode provided
+      best = await chooseCoupon(prisma, userId, opt.courseId, basePrice)
+      discount = best?.computedOff ?? 0
+    }
   }
 
   const pricing = buildPricing(basePrice, discount)

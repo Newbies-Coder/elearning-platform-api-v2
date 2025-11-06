@@ -8,4 +8,5 @@ export const CART_MESSAGES = {
   ITEM_EXISTS: 'Cart.ItemExists',
   ITEM_NOT_FOUND: 'Cart.ItemNotFound',
   ENROLLED_FREE: 'Cart.EnrolledFree',
+  COUPON_NOT_FOUND: 'Coupon.NotFound'
 }
