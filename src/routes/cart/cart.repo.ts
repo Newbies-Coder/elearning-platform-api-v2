@@ -1,4 +1,3 @@
-// src/modules/cart/cart.repo.ts
 import { Injectable, Logger, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { ValidationService } from 'src/shared/services/validation.service'
@@ -11,7 +10,11 @@ import {
   CartItemResponseType,
   CART_MAX_ITEMS_CONST,
 } from './cart.model'
-import { COURSE_MINI_SELECT, mapCartRowToItem } from 'src/shared/helper/cart.helper'
+import {
+  COURSE_MINI_SELECT,
+  mapCartRowToItem,
+  computePricingAndBestCoupon, 
+} from 'src/shared/helper/cart.helper'
 import { Prisma } from '@prisma/client'
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library'
 import { ACTIVE_ENROLL_STATUSES } from 'src/shared/constants/cart.constants'
@@ -129,8 +132,39 @@ export class CartRepository {
       this.prisma.cart.count({ where }),
     ])
 
-    const items: CartItemResponseType[] = rows.map(mapCartRowToItem)
-    return { items, total, skip: query.skip, take: query.take }
+    let originalTotal = 0
+    let discountTotal = 0
+
+    const items: CartItemResponseType[] = await Promise.all(
+      rows.map(async (row) => {
+        const base = mapCartRowToItem(row)
+
+        const { pricing, bestCoupon } = await computePricingAndBestCoupon(this.prisma, userId, {
+          courseId: base.course.id,
+          isFree: base.course.isFree,
+          price: base.course.price,
+        })
+
+        originalTotal += pricing.originalPrice
+        discountTotal += pricing.discount
+
+        return {
+          ...base,
+          pricing,
+          bestCoupon,
+        }
+      }),
+    )
+
+    return {
+      items,
+      total,
+      skip: query.skip,
+      take: query.take,
+      originalTotal,
+      discountTotal,
+      grandTotal: Math.max(0, originalTotal - discountTotal),
+    }
   }
 
   /**
@@ -149,7 +183,7 @@ export class CartRepository {
    */
   async addToCart(userId: number, payload: AddCartInputType): Promise<AddCartResType> {
     await this.validateActiveUser(userId)
-    const { courseId } = payload
+    const { courseId, couponCode } = payload as { courseId: number; couponCode?: string }
 
     return this.prisma.$transaction(async (tx) => {
       await this.checkCartLimit(tx, userId)
@@ -170,7 +204,17 @@ export class CartRepository {
           data: { userId, courseId, createdById: userId },
           select: CART_ROW_SELECT,
         })
-        return { added: true, enrolled: false, item: mapCartRowToItem(row), message: CART_MESSAGES.ADDED }
+
+        const base = mapCartRowToItem(row)
+        const { pricing, bestCoupon } = await computePricingAndBestCoupon(this.prisma, userId, {
+          courseId: base.course.id,
+          isFree: base.course.isFree,
+          price: base.course.price,
+          couponCode, 
+        })
+
+        const item: CartItemResponseType = { ...base, pricing, bestCoupon }
+        return { added: true, enrolled: false, item, message: CART_MESSAGES.ADDED }
       } catch (e) {
         if ((e as PrismaClientKnownRequestError)?.code === 'P2002') {
           throw new ConflictException(CART_MESSAGES.ITEM_EXISTS)

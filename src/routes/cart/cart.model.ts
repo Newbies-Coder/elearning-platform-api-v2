@@ -10,6 +10,8 @@ export const CART_MAX_ITEMS = 50
 export const AddCartInputSchema = z
   .object({
     courseId: z.coerce.number().int().positive({ message: 'courseId must be a positive integer' }),
+    // NEW: optional coupon code
+    couponCode: z.string().trim().min(1).max(64).optional(),
   })
   .strict()
 
@@ -48,15 +50,35 @@ export const CartCourseMiniSchema = z.object({
     .optional(),
 })
 
+// price block for each item
+export const CartPricingSchema = z.object({
+  originalPrice: z.number().int().nonnegative(),
+  discount: z.number().int().nonnegative(),
+  finalPrice: z.number().int().nonnegative(),
+})
+
+//  best coupon for item 
+export const CartBestCouponSchema = z.object({
+  code: z.string(),
+  kind: z.enum(['PERCENT', 'AMOUNT']),
+  value: z.number().nonnegative(), //% or amount of money, depending on the kind
+  discountAmount: z.number().int().nonnegative(), // reality money
+})
+
 // One cart row
 export const CartItemResponseSchema = z.object({
   courseId: z.number().int(),
   addedAt: z.coerce.date(), // createdAt from Cart
   course: CartCourseMiniSchema,
+  pricing: CartPricingSchema,
+  bestCoupon: CartBestCouponSchema.nullable(),
 })
 
 // List cart response
 export const ListCartResSchema = PaginationResBaseSchema.extend({
+  originalTotal: z.number().int().nonnegative(),
+  discountTotal: z.number().int().nonnegative(),
+  grandTotal: z.number().int().nonnegative(),
   items: z.array(CartItemResponseSchema),
 })
 
@@ -79,6 +101,8 @@ export type AddCartInputType = z.infer<typeof AddCartInputSchema>
 export type CartItemPathParamsType = z.infer<typeof CartItemPathParamsSchema>
 
 export type CartCourseMiniType = z.infer<typeof CartCourseMiniSchema>
+export type CartPricingType = z.infer<typeof CartPricingSchema>
+export type CartBestCouponType = z.infer<typeof CartBestCouponSchema>
 export type CartItemResponseType = z.infer<typeof CartItemResponseSchema>
 
 export type ListCartQueryType = z.infer<typeof ListCartQuerySchema>

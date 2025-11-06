@@ -1,5 +1,5 @@
-import { Cart, Course, Teacher, User } from '@prisma/client'
-import { CartCourseMiniType, CartItemResponseType } from 'src/routes/cart/cart.model'
+import { Cart, Course, Teacher, User, PrismaClient, CouponDiscountType } from '@prisma/client'
+import { CartCourseMiniType } from 'src/routes/cart/cart.model'
 
 /**
  * Prisma SELECT object for minimal course data when joined with Cart.
@@ -30,21 +30,23 @@ type CourseWithJoins = Course & {
 /**
  * Safely convert Prisma Decimal or other unknown numeric values to string,
  * ensuring price precision is not lost during JSON serialization.
- *
- * @param v - The value to convert
- * @returns String or number representation of the value
  */
 export function toDisplayPrice(v: unknown): string | number {
   // @ts-ignore
-  return v && typeof v === 'object' && typeof v.toString === 'function' ? v.toString() : (v as any)
+  return v && typeof v === 'object' && typeof (v as any).toString === 'function' ? (v as any).toString() : (v as any)
+}
+
+/** Convert an unknown price to a numeric value for calculations. */
+export function toNumberPrice(v: unknown): number {
+  const s = toDisplayPrice(v)
+  if (typeof s === 'number') return Math.floor(s)
+  const n = Number(s ?? 0)
+  return Number.isFinite(n) ? Math.floor(n) : 0
 }
 
 /**
  * Map a course entity (selected via COURSE_MINI_SELECT)
  * into the minimal course representation used in cart responses.
- *
- * @param c - The course entity with joined relations
- * @returns Simplified course info suitable for cart display
  */
 export function mapCourseToMini(c: CourseWithJoins): CartCourseMiniType {
   return {
@@ -83,15 +85,158 @@ export type CartRowForMap = {
 }
 
 /**
- * Map a single cart row (with course join) into a CartItemResponseType.
- *
- * @param row - Cart row including related course data
- * @returns Normalized cart item response
+ * Map a single cart row into a full cart item representation with pricing and coupon placeholders.
  */
-export function mapCartRowToItem(row: CartRowForMap): CartItemResponseType {
+export function mapCartRowToItem(row: CartRowForMap) {
+  const originalPrice = row.course.isFree ? 0 : toNumberPrice(row.course.price)
   return {
     courseId: row.courseId,
     addedAt: row.createdAt,
     course: mapCourseToMini(row.course as any),
+    pricing: {
+      originalPrice,
+      discount: 0,
+      finalPrice: originalPrice,
+    },
+    bestCoupon: null as {
+      code: string
+      kind: 'PERCENT' | 'AMOUNT'
+      value: number
+      discountAmount: number
+    } | null,
   }
+}
+
+
+ // PRICING & COUPON HELPERS
+
+
+/** Calculate discount amount based on coupon type (supports PERCENT/AMOUNT/Percentage/Fixed). */
+export function calcDiscountAmount(
+  price: number,
+  discountType: CouponDiscountType | 'PERCENT' | 'AMOUNT' | 'Percentage' | 'Fixed' | 'PERCENTAGE' | 'FIXED',
+  discountAmount: number,
+): number {
+  if (price <= 0) return 0
+
+  const kind = normalizeCouponKind(discountType)
+
+  if (kind === 'PERCENT') {
+    // discountAmount is a percentage value, round down to stabilize display
+    return Math.floor((price * discountAmount) / 100)
+  }
+  // AMOUNT (Fixed): deduct up to the base price, round down
+  return Math.min(price, Math.floor(discountAmount))
+}
+
+/** Build a pricing summary block for one item. */
+export function buildPricing(originalPrice: number, discount: number) {
+  const finalPrice = Math.max(0, originalPrice - discount)
+  return { originalPrice, discount, finalPrice }
+}
+
+/** Basic valid-coupon filter condition (ignores quota/per-user for now). */
+function buildCouponWhere(courseId: number) {
+  return {
+    isDelete: false,
+    expirationDate: { gte: new Date() },
+    OR: [{ courseId }, { courseId: null }],
+  }
+}
+
+/** Retrieve coupons applicable to a specific (userId, courseId). Can be extended with quota checks later. */
+export async function findApplicableCoupons(prisma: PrismaClient, _userId: number, courseId: number) {
+  return prisma.coupon.findMany({
+    where: buildCouponWhere(courseId),
+    select: {
+      id: true,
+      code: true,
+      discountType: true,
+      discountAmount: true,
+      maxUses: true,
+      perUserLimit: true,
+    },
+  })
+}
+
+/** Normalize CouponDiscountType enum → 'PERCENT' | 'AMOUNT' to avoid type mismatches. */
+export function normalizeCouponKind(
+  kind: CouponDiscountType | 'PERCENT' | 'AMOUNT' | 'Percentage' | 'Fixed' | 'PERCENTAGE' | 'FIXED',
+): 'PERCENT' | 'AMOUNT' {
+  const s = String(kind).toLowerCase()
+  if (s === 'percent' || s === 'percentage' || s === String((CouponDiscountType as any)?.PERCENT).toLowerCase()) {
+    return 'PERCENT'
+  }
+  return 'AMOUNT'
+}
+
+type ChosenCoupon = {
+  code: string
+  kind: 'PERCENT' | 'AMOUNT'
+  value: number
+  computedOff: number
+}
+
+/**
+ * Choose coupon:
+ * - If couponCode is provided and valid, apply it.
+ * - Otherwise, automatically select the coupon that offers the highest discount.
+ * Returns normalized kind.
+ */
+export async function chooseCoupon(
+  prisma: PrismaClient,
+  userId: number,
+  courseId: number,
+  basePrice: number,
+  couponCode?: string,
+): Promise<ChosenCoupon | null> {
+  const coupons = await findApplicableCoupons(prisma, userId, courseId)
+
+  if (couponCode) {
+    const c = coupons.find((x) => x.code.toLowerCase() === couponCode.toLowerCase())
+    if (!c) return null
+    const kind = normalizeCouponKind(c.discountType)
+    const off = calcDiscountAmount(basePrice, kind, c.discountAmount)
+    if (off <= 0) return null
+    return { code: c.code, kind, value: c.discountAmount, computedOff: off }
+  }
+
+  let best: ChosenCoupon | null = null
+  for (const c of coupons) {
+    const kind = normalizeCouponKind(c.discountType)
+    const off = calcDiscountAmount(basePrice, kind, c.discountAmount)
+    if (!best || off > best.computedOff) best = { code: c.code, kind, value: c.discountAmount, computedOff: off }
+  }
+  return best
+}
+
+/**
+ * Compute pricing and determine the best applicable coupon for one cart item.
+ * Returns both pricing and the best coupon (if any).
+ */
+export async function computePricingAndBestCoupon(
+  prisma: PrismaClient,
+  userId: number,
+  opt: {
+    courseId: number
+    isFree: boolean
+    price: unknown
+    couponCode?: string
+  },
+) {
+  const basePrice = opt.isFree ? 0 : toNumberPrice(opt.price)
+  let discount = 0
+  let best: ChosenCoupon | null = null
+
+  if (!opt.isFree && basePrice > 0) {
+    best = await chooseCoupon(prisma, userId, opt.courseId, basePrice, opt.couponCode)
+    discount = best?.computedOff ?? 0
+  }
+
+  const pricing = buildPricing(basePrice, discount)
+  const bestCoupon = best
+    ? { code: best.code, kind: best.kind, value: best.value, discountAmount: best.computedOff }
+    : null
+
+  return { pricing, bestCoupon }
 }
