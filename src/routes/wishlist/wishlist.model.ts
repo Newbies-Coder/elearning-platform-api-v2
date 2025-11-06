@@ -23,7 +23,7 @@ export const ListWishlistQuerySchema = PaginationQuerySchema
 
 // ==================== RESPONSE SCHEMAS ====================
 
-// Minimal course info for wishlist (giữ đúng shape như Cart để tái dùng select)
+// Minimal course info for wishlist 
 export const WishlistCourseMiniSchema = z.object({
   id: z.number().int(),
   title: z.string(),
@@ -60,7 +60,7 @@ export const ListWishlistResSchema = PaginationResBaseSchema.extend({
   items: z.array(WishlistItemResponseSchema),
 })
 
-// Add item response (Wishlist không có khái niệm auto-enroll như Cart)
+// Add item response 
 export const AddWishlistResSchema = z.object({
   added: z.boolean().default(true),
   item: WishlistItemResponseSchema.optional(),
