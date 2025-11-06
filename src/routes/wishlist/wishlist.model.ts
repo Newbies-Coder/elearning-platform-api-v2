@@ -18,7 +18,7 @@ export const WishlistItemPathParamsSchema = z.object({
   courseId: z.coerce.number().int().positive({ message: 'courseId must be a positive integer' }),
 })
 
-// List (giống Cart, có thể mở rộng filter sau)
+// List 
 export const ListWishlistQuerySchema = PaginationQuerySchema
 
 // ==================== RESPONSE SCHEMAS ====================
