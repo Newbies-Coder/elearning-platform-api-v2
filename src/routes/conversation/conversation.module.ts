@@ -5,6 +5,7 @@ import { ConversationRepository } from './conversation.repo'
 import { ConversationGateway } from './conversation.gateway'
 import { JwtModule } from '@nestjs/jwt'
 import { envConfig } from 'src/shared/config'
+import { CloudinaryService } from 'src/shared/services/cloudinary.service'
 
 @Module({
   imports: [
@@ -14,7 +15,7 @@ import { envConfig } from 'src/shared/config'
     }),
   ],
   controllers: [ConversationController],
-  providers: [ConversationService, ConversationRepository, ConversationGateway],
+  providers: [ConversationService, ConversationRepository, ConversationGateway, CloudinaryService],
   exports: [ConversationService],
 })
 export class ConversationModule {}
