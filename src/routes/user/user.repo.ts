@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { PublicProfileResType } from './user.model'
-import { UserNotFoundException } from './user.error'
+import { PublicProfileResType, TeacherListQueryType, TeacherListResType } from './user.model'
+
 import { PUBLIC_PROFILE_FIELDS, PublicField } from 'src/shared/constants/user.constant'
+import { UserStatus } from 'src/shared/constants/auth.constant'
+import { RoleName } from 'src/shared/constants/role.constant'
 
 @Injectable()
 export class UserRepository {
@@ -35,5 +37,30 @@ export class UserRepository {
     })
 
     return user as PublicProfileResType | null
+  }
+
+  async listTeachers(query: TeacherListQueryType): Promise<TeacherListResType> {
+    const where = {
+      deletedAt: null,
+      status: UserStatus.ACTIVE,
+
+      role: {
+        name: RoleName.Seller, 
+        isActive: true, 
+      },
+    }
+
+    const [items, total] = await this.prismaService.$transaction([
+      this.prismaService.user.findMany({
+        where,
+        select: { id: true, fullname: true, avatar: true },
+        orderBy: { createdAt: 'desc' },
+        skip: query.skip,
+        take: query.take,
+      }),
+      this.prismaService.user.count({ where }),
+    ])
+
+    return { items, total, skip: query.skip, take: query.take }
   }
 }

@@ -1,4 +1,5 @@
-import z from "zod"
+import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/models/pagination.model'
+import z from 'zod'
 
 export const PublicProfileSchema = z.object({
   id: z.number(),
@@ -23,4 +24,23 @@ export const PublicProfileSchema = z.object({
   }),
 })
 
+export const TeacherPublicItemSchema = z.object({
+  id: z.number(),
+  fullname: z.string(),
+  avatar: z.string().nullable(),
+})
+
+
+export const TeacherListQuerySchema = PaginationQuerySchema.extend({
+  search: z.string().trim().optional(),
+})
+
+
+export const TeacherListResSchema = PaginationResBaseSchema.extend({
+  items: z.array(TeacherPublicItemSchema),
+})
+
+export type TeacherPublicItem = z.infer<typeof TeacherPublicItemSchema>
+export type TeacherListQueryType = z.infer<typeof TeacherListQuerySchema>
+export type TeacherListResType = z.infer<typeof TeacherListResSchema>
 export type PublicProfileResType = z.infer<typeof PublicProfileSchema>
