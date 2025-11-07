@@ -12,7 +12,7 @@ import {
   HttpCode,
 } from '@nestjs/common'
 import { CategoryService } from './category.service'
-import { Auth } from 'src/shared/decorator/auth.decorator'
+import { Auth, IsPublic } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
 import { ZodSerializerDto } from 'nestjs-zod'
 import { CategoryResDTO, CreateCategoryDTO, GetCategoriesResDTO, UpdateCategoryDTO } from './dto/category.dto'
@@ -126,7 +126,7 @@ export class CategoryController {
    * @returns Paginated list of categories
    */
   @Get()
-  @Auth([AuthTypes.BEARER])
+  @IsPublic()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'List categories (paginated)',

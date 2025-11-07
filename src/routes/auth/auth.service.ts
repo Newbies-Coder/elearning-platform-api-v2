@@ -266,6 +266,7 @@ export class AuthService {
         fullname,
         phoneNumber,
         roleId: clientRoleId,
+        status: UserStatus.ACTIVE
       })
     } catch (error) {
       if (isUniqueConstraintPrismaError(error)) {

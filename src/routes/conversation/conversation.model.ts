@@ -74,6 +74,16 @@ export const ReactionBodySchema = z.object({
   emoji: z.string().min(1),
 })
 
+export const ListMessagesFilterSchema = z.object({
+  skip: z.coerce.number().int().nonnegative().default(0).optional(),
+  take: z.coerce.number().int().positive().max(100).default(20).optional(),
+  senderId: z.coerce.number().int().nonnegative().optional(),
+  dateFrom: z.string().optional(),
+  dateTo: z.string().optional(),
+  text: z.string().min(1).optional(),
+  type: z.enum([MessageType.FILE, MessageType.IMAGE]).optional(),
+})
+
 export type ConversationResponseType = z.infer<typeof ConversationSchema>
 export type CreateConversationBodyType = z.infer<typeof CreateConversationBodySchema>
 export type UpdateConversationBodyType = z.infer<typeof UpdateConversationBodySchema>
