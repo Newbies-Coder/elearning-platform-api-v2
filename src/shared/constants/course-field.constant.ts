@@ -17,3 +17,6 @@ export const COURSE_DETAIL_SELECT = {
   updatedAt: true,
 } satisfies Prisma.CourseSelect
 
+export const COURSE_STATUS = {
+  APPROVED: 'Approved',
+} as const
