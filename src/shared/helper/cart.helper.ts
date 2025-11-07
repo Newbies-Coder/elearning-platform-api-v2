@@ -2,7 +2,7 @@ import { NotFoundException } from '@nestjs/common'
 import { Cart, Course, Teacher, User, PrismaClient, CouponDiscountType } from '@prisma/client'
 import { CartCourseMiniType } from 'src/routes/cart/cart.model'
 import { CART_MESSAGES } from '../constants/cart-message.constant'
-
+type DiscountKind = 'PERCENT' | 'AMOUNT'
 /**
  * Prisma SELECT object for minimal course data when joined with Cart.
  * Shared between repository and helper functions.
@@ -165,10 +165,9 @@ export function normalizeCouponKind(
   kind: CouponDiscountType | 'PERCENT' | 'AMOUNT' | 'Percentage' | 'Fixed' | 'PERCENTAGE' | 'FIXED',
 ): 'PERCENT' | 'AMOUNT' {
   const s = String(kind).toLowerCase()
-  if (s === 'percent' || s === 'percentage' || s === String((CouponDiscountType as any)?.PERCENT).toLowerCase()) {
-    return 'PERCENT'
-  }
-  return 'AMOUNT'
+  if (s === 'percent' || s === 'percentage') return 'PERCENT'
+  if (s === 'amount' || s === 'fixed') return 'AMOUNT'
+  throw new Error('Invalid discount type')
 }
 
 type ChosenCoupon = {

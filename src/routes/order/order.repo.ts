@@ -11,7 +11,7 @@ import {
   MomoIpnType,
   MomoReturnQueryType,
 } from './order.model'
-import { OrderStatus, OrderType } from '@prisma/client'
+import { OrderStatus, OrderType, Prisma } from '@prisma/client'
 import { CURRENCY, PAYMENT_METHOD, MOMO } from 'src/shared/constants/payment.constant'
 import { COURSE_STATUS } from 'src/shared/constants/course-field.constant'
 
@@ -49,9 +49,9 @@ export class OrderRepository {
     await this.validation.validateUserStatus(userId)
   }
 
-  /** Find a course that is approved and not deleted. */
-  private async findApprovedCourse(courseId: number) {
-    const course = await this.prisma.course.findFirst({
+  /** Find a course that is approved and not deleted. (run inside a transaction) */
+  private async findApprovedCourse(tx: Prisma.TransactionClient, courseId: number) {
+    const course = await tx.course.findFirst({
       where: { id: courseId, status: COURSE_STATUS.APPROVED, deletedAt: null, isDelete: false },
       select: ORDER_COURSE_MINI_SELECT,
     })
@@ -59,9 +59,9 @@ export class OrderRepository {
     return course
   }
 
-  /** Ensure the user does not already own the given course. */
-  private async ensureNotOwned(userId: number, courseId: number) {
-    const owned = await this.prisma.enrollment.findFirst({
+  /** Ensure the user does not already own the given course. (run inside a transaction) */
+  private async ensureNotOwned(tx: Prisma.TransactionClient, userId: number, courseId: number) {
+    const owned = await tx.enrollment.findFirst({
       where: { userId, courseId, isDelete: false, status: { in: ACTIVE_ENROLL_STATUSES } },
       select: { id: true },
     })
@@ -75,6 +75,46 @@ export class OrderRepository {
       update: {},
       create: { userId, courseId, status: 'NotStarted', enrolledAt: new Date(), createdById: userId },
     })
+  }
+
+  /** Build order items from courseIds (check ownership + compute pricing) in one place. */
+  private async prepareItems(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    courseIds: number[],
+  ): Promise<
+    {
+      courseId: number
+      title: string
+      thumbnail?: string | null
+      original: number
+      discount: number
+      final: number
+    }[]
+  > {
+    const items = await Promise.all(
+      courseIds.map(async (courseId) => {
+        const course = await this.findApprovedCourse(tx, courseId)
+        await this.ensureNotOwned(tx, userId, courseId)
+
+        const { pricing } = await computePricingAndBestCoupon(this.prisma, userId, {
+          courseId: course.id,
+          isFree: course.isFree,
+          price: course.price,
+        })
+
+        return {
+          courseId: course.id,
+          title: course.title,
+          thumbnail: course.thumbnail,
+          original: pricing.originalPrice,
+          discount: pricing.discount,
+          final: pricing.finalPrice,
+        }
+      }),
+    )
+
+    return items
   }
 
   /**
@@ -114,7 +154,7 @@ export class OrderRepository {
           create: params.items.map((it) => ({
             courseId: it.courseId,
             originalPrice: it.original,
-            discountedPrice: it.discount, 
+            discountedPrice: it.discount,
             finalPrice: it.final,
             courseTitle: it.title,
             courseThumbnail: it.thumbnail ?? null,
@@ -135,28 +175,28 @@ export class OrderRepository {
     await this.validateActiveUser(userId)
 
     const { courseId, couponCode } = payload
-    const course = await this.findApprovedCourse(courseId)
-    await this.ensureNotOwned(userId, courseId)
 
-    if (course.isFree) {
-      await this.enrollFreeCourse(userId, courseId)
-      throw new BadRequestException('This course is free and has been enrolled already')
-    }
+    // pre-checks + enroll free inside a transaction to keep consistency
+    const precheck = await this.prisma.$transaction(async (tx) => {
+      const course = await this.findApprovedCourse(tx, courseId)
+      await this.ensureNotOwned(tx, userId, courseId)
 
-    // Server-side pricing
-    const { pricing } = await computePricingAndBestCoupon(this.prisma, userId, {
-      courseId: course.id,
-      isFree: course.isFree,
-      price: course.price,
-      couponCode,
-    })
-    if (pricing.finalPrice <= 0) throw new BadRequestException('Nothing to charge')
+      if (course.isFree) {
+        await this.enrollFreeCourse(userId, courseId)
+        return { isFree: true }
+      }
 
-    const order = await this.createOrderSnapshot({
-      userId,
-      context: 'BUY_NOW',
-      items: [
-        {
+      // compute pricing with coupon for the one item
+      const { pricing } = await computePricingAndBestCoupon(this.prisma, userId, {
+        courseId: course.id,
+        isFree: course.isFree,
+        price: course.price,
+        couponCode,
+      })
+
+      return {
+        isFree: false,
+        item: {
           courseId: course.id,
           title: course.title,
           thumbnail: course.thumbnail,
@@ -164,7 +204,20 @@ export class OrderRepository {
           discount: pricing.discount,
           final: pricing.finalPrice,
         },
-      ],
+      }
+    })
+
+    if (precheck.isFree) {
+      throw new BadRequestException('This course is free and has been enrolled already')
+    }
+
+    const item = precheck.item!
+    if (item.final <= 0) throw new BadRequestException('Nothing to charge')
+
+    const order = await this.createOrderSnapshot({
+      userId,
+      context: 'BUY_NOW',
+      items: [item],
     })
 
     // Call MoMo
@@ -188,60 +241,34 @@ export class OrderRepository {
   /** Create a cart order (from DB cart only) and initialize a MoMo session. */
   async initCartCheckout(userId: number, _payload: CheckoutCartInputType): Promise<PaymentInitResType> {
     await this.validateActiveUser(userId)
-
-    const rows = await this.prisma.cart.findMany({
-      where: { userId, isDelete: false },
-      select: { courseId: true, course: { select: ORDER_COURSE_MINI_SELECT } },
-      orderBy: { createdAt: 'asc' },
-    })
-    if (rows.length === 0) throw new NotFoundException('Cart is empty')
-
-    const items: {
-      courseId: number
-      title: string
-      thumbnail?: string | null
-      original: number
-      discount: number
-      final: number
-    }[] = []
-
-    for (const r of rows) {
-      const { pricing } = await computePricingAndBestCoupon(this.prisma, userId, {
-        courseId: r.course.id,
-        isFree: r.course.isFree,
-        price: r.course.price,
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.cart.findMany({
+        where: { userId, deletedAt: null },
+        include: { course: { select: ORDER_COURSE_MINI_SELECT } },
+        orderBy: { createdAt: 'asc' },
       })
-      items.push({
-        courseId: r.course.id,
-        title: r.course.title,
-        thumbnail: r.course.thumbnail,
-        original: pricing.originalPrice,
-        discount: pricing.discount,
-        final: pricing.finalPrice,
+      if (rows.length === 0) throw new BadRequestException('Cart is empty')
+      const courseIds = rows.map((r) => r.courseId)
+      const items = await this.prepareItems(tx, userId, courseIds)
+      const order = await this.createOrderSnapshot({ userId, context: 'CART', items })
+      if (Number(order.totalAmount) <= 0) throw new BadRequestException('Nothing to charge')
+      const res = await this.momo.createPayment(
+        order.orderNumber,
+        Number(order.totalAmount),
+        `Checkout cart (${items.length} items)`,
+      )
+      if (!res?.payUrl) throw new BadRequestException('Failed to create MoMo payment')
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: OrderStatus.Pending,
+          paymentMethod: PAYMENT_METHOD.MOMO,
+          paymentReference: res.requestId ?? null,
+          orderedAt: new Date(),
+        },
       })
-    }
-
-    const order = await this.createOrderSnapshot({ userId, context: 'CART', items })
-    if (Number(order.totalAmount) <= 0) throw new BadRequestException('Nothing to charge')
-
-    const res = await this.momo.createPayment(
-      order.orderNumber,
-      Number(order.totalAmount),
-      `Checkout cart (${items.length} items)`,
-    )
-    if (!res?.payUrl) throw new BadRequestException('Failed to create MoMo payment')
-
-    await this.prisma.order.update({
-      where: { id: order.id },
-      data: {
-        status: OrderStatus.Pending,
-        paymentMethod: PAYMENT_METHOD.MOMO,
-        paymentReference: res.requestId ?? null,
-        orderedAt: new Date(),
-      },
+      return { payUrl: res.payUrl, orderNumber: order.orderNumber }
     })
-
-    return { payUrl: res.payUrl, orderNumber: order.orderNumber }
   }
 
   /** Handle MoMo IPN: verify signature, update order status, grant course access, write history, clear cart. */

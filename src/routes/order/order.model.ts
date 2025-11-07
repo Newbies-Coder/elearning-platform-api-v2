@@ -1,7 +1,11 @@
 // src/routes/order/order.model.ts
 import { z } from 'zod'
 import { createZodDto } from 'nestjs-zod'
+// Configurable (inject in service if need validate runtime)
+const COUPON_MAX_LENGTH = 64
 
+// Reusable positive int
+const PositiveIntSchema = z.coerce.number().int().positive({ message: 'Must be positive integer' })
 /**
  * ==================== INPUT SCHEMAS ====================
  */
@@ -9,8 +13,13 @@ import { createZodDto } from 'nestjs-zod'
 /** Buy-now: FE only sends courseId (+ optional couponCode). Price is computed on server. */
 export const BuyNowInputSchema = z
   .object({
-    courseId: z.coerce.number().int().positive({ message: 'courseId must be a positive integer' }),
-    couponCode: z.string().trim().min(1).max(64).optional(),
+    courseId: PositiveIntSchema,
+    couponCode: z
+      .string()
+      .trim()
+      .min(1, { message: 'Coupon code required if provided' })
+      .max(COUPON_MAX_LENGTH, { message: `Coupon code max ${COUPON_MAX_LENGTH} characters` })
+      .optional(),
   })
   .strict()
 
@@ -18,25 +27,33 @@ export const BuyNowInputSchema = z
 export const CheckoutCartInputSchema = z.object({}).strict().default({})
 
 /** MoMo IPN payload (only the fields we actually use/verify). */
-export const MomoIpnSchema = z.object({
-  partnerCode: z.string(),
-  orderId: z.string(),
-  requestId: z.string(),
-  amount: z.union([z.string(), z.number()]),
-  orderInfo: z.string(),
-  orderType: z.string().optional(),
-  transId: z.union([z.string(), z.number()]).optional(),
-  resultCode: z.number(),
-  message: z.string(),
-  payType: z.string().optional(),
-  responseTime: z.union([z.string(), z.number()]).optional(),
-  extraData: z.string().optional(),
-  signature: z.string(),
-})
+export const MomoIpnSchema = z
+  .object({
+    partnerCode: z.string(),
+    orderId: z.string(),
+    requestId: z.string(),
+    amount: z.coerce.number().min(0, { message: 'Amount must be non-negative' }),
+    orderInfo: z.string(),
+    orderType: z.string().optional(),
+    transId: z.coerce.number().optional(),
+    resultCode: z.number(),
+    message: z.string(),
+    payType: z.string().optional(),
+    responseTime: z.coerce.number().optional(),
+    extraData: z.string().optional(),
+    signature: z.string(),
+  })
+  .superRefine((data, ctx) => {
+    // Placeholder: Verify signature (implement in service with secret)
+    if (data.signature === '') {
+      // Example check
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid signature', path: ['signature'] })
+    }
+  })
 // ===== MoMo RETURN (redirect) =====
 export const MomoReturnQuerySchema = z.object({
   partnerCode: z.string(),
-  orderId: z.string(),           // your orderNumber
+  orderId: z.string(), // your orderNumber
   requestId: z.string(),
   amount: z.string(),
   orderInfo: z.string(),

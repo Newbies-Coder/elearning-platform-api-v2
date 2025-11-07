@@ -5,7 +5,8 @@ import { ValidationService } from 'src/shared/services/validation.service'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 import { Prisma } from '@prisma/client'
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library'
-import { COURSE_MINI_SELECT, mapCartRowToItem } from 'src/shared/helper/cart.helper'
+import { COURSE_MINI_SELECT } from 'src/shared/helper/cart.helper'
+import { COURSE_STATUS } from 'src/shared/constants/course-field.constant' // ✅ thêm
 
 import {
   AddWishlistInputType,
@@ -15,7 +16,6 @@ import {
   WISHLIST_MAX_ITEMS_CONST,
 } from './wishlist.model'
 import { WISHLIST_MESSAGES } from 'src/shared/constants/wishlist-message.constant'
-
 
 /** ---- SELECT shape  ---- */
 const WISHLIST_ROW_SELECT = {
@@ -45,6 +45,28 @@ export class WishlistRepository {
     await this.validation.validateUserStatus(userId)
   }
 
+  private mapWishlistRowToItem(row: any): WishlistItemResponseType {
+    return {
+      courseId: row.courseId,
+      addedAt: row.createdAt,
+      course: {
+        id: row.course.id,
+        title: row.course.title,
+        thumbnail: row.course.thumbnail ?? null,
+        price: row.course.price,
+        isFree: row.course.isFree,
+        category: row.course.category ? { id: row.course.category.id, name: row.course.category.name } : null,
+        teacher: row.course.teacher
+          ? {
+              id: row.course.teacher.id,
+              fullname: row.course.teacher.user?.fullname ?? undefined,
+              username: row.course.teacher.user?.username ?? null,
+            }
+          : null,
+      },
+    }
+  }
+
   // ========= BUSINESS HELPERS =========
 
   /**
@@ -69,7 +91,7 @@ export class WishlistRepository {
    */
   private async findApprovedCourse(tx: Prisma.TransactionClient, courseId: number) {
     const course = await tx.course.findFirst({
-      where: { id: courseId, status: 'Approved', deletedAt: null, isDelete: false },
+      where: { id: courseId, status: COURSE_STATUS.APPROVED, deletedAt: null, isDelete: false }, // ✅ dùng constant
       select: COURSE_MINI_SELECT,
     })
     if (!course) throw new BadRequestException(WISHLIST_MESSAGES.COURSE_UNAVAILABLE)
@@ -97,13 +119,24 @@ export class WishlistRepository {
         orderBy: { createdAt: 'desc' },
         skip: query.skip,
         take: query.take,
-        select: WISHLIST_ROW_SELECT,
+        include: {
+          course: {
+            select: {
+              id: true,
+              title: true,
+              thumbnail: true,
+              price: true,
+              isFree: true,
+              category: { select: { id: true, name: true } },
+              teacher: { select: { id: true, user: { select: { fullname: true, username: true } } } },
+            },
+          },
+        },
       }),
       this.prisma.wishlist.count({ where }),
     ])
 
-    // Reuse the same mapper shape as cart (courseId, createdAt -> addedAt, course)
-    const items: WishlistItemResponseType[] = rows.map(mapCartRowToItem)
+    const items = rows.map(this.mapWishlistRowToItem)
     return { items, total, skip: query.skip, take: query.take }
   }
 
@@ -132,20 +165,23 @@ export class WishlistRepository {
 
       const existed = await tx.wishlist.findFirst({ where: { userId, courseId, isDelete: false } })
       if (existed) throw new ConflictException(WISHLIST_MESSAGES.ITEM_EXISTS)
-
-      try {
-        const row = await tx.wishlist.create({
-          data: { userId, courseId, createdById: userId },
-          select: WISHLIST_ROW_SELECT,
-        })
-        return { added: true, item: mapCartRowToItem(row), message: WISHLIST_MESSAGES.ADDED }
-      } catch (e) {
-        if ((e as PrismaClientKnownRequestError)?.code === 'P2002') {
-          // unique (if you later add composite unique (userId, courseId))
-          throw new ConflictException(WISHLIST_MESSAGES.ITEM_EXISTS)
-        }
-        throw e
-      }
+      const row = await tx.wishlist.create({
+        data: { userId, courseId, createdById: userId },
+        include: {
+          course: {
+            select: {
+              id: true,
+              title: true,
+              thumbnail: true,
+              price: true,
+              isFree: true,
+              category: { select: { id: true, name: true } },
+              teacher: { select: { id: true, user: { select: { fullname: true, username: true } } } },
+            },
+          },
+        },
+      })
+      return { added: true, item: this.mapWishlistRowToItem(row), message: WISHLIST_MESSAGES.ADDED }
     })
   }
 
@@ -162,7 +198,9 @@ export class WishlistRepository {
   async removeFromWishlist(userId: number, courseId: number): Promise<{ message: string }> {
     await this.validateActiveUser(userId)
 
-    const res = await this.prisma.wishlist.deleteMany({ where: { userId, courseId } })
+    const res = await this.prisma.wishlist.deleteMany({
+      where: { userId, courseId, deletedAt: null },
+    })
     if (res.count === 0) throw new NotFoundException(WISHLIST_MESSAGES.ITEM_NOT_FOUND)
     return { message: WISHLIST_MESSAGES.REMOVED }
   }

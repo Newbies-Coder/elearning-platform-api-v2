@@ -3,6 +3,8 @@ import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/model
 
 // ==================== CONSTANTS ====================
 export const WISHLIST_MAX_ITEMS = 50
+// Reusable positive int
+const PositiveIntSchema = z.coerce.number().int().positive({ message: 'Must be positive integer' });
 
 // ==================== INPUT SCHEMAS ====================
 
@@ -23,30 +25,17 @@ export const ListWishlistQuerySchema = PaginationQuerySchema
 
 // ==================== RESPONSE SCHEMAS ====================
 
-// Minimal course info for wishlist 
+// Reusable course mini
+/** Schema for mini course in wishlist. */
 export const WishlistCourseMiniSchema = z.object({
-  id: z.number().int(),
+  id: PositiveIntSchema,
   title: z.string(),
-  thumbnail: z.string().nullable().optional(),
-  // cho phép number|string để linh hoạt với Decimal transformer
-  price: z.union([z.number(), z.string()]),
+  thumbnail: z.string().nullable(),
+  price: z.coerce.number({ message: 'Price must be number' }), // Coerce string to number
   isFree: z.boolean(),
-  category: z
-    .object({
-      id: z.number().int(),
-      name: z.string(),
-    })
-    .nullable()
-    .optional(),
-  teacher: z
-    .object({
-      id: z.number().int(),
-      fullname: z.string().optional(),
-      username: z.string().nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-})
+  category: z.object({ id: PositiveIntSchema, name: z.string() }).nullable(),
+  teacher: z.object({ id: PositiveIntSchema, fullname: z.string().optional(), username: z.string().nullable() }).nullable(),
+});
 
 // One wishlist row
 export const WishlistItemResponseSchema = z.object({
