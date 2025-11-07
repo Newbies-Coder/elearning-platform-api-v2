@@ -135,7 +135,12 @@ export function getCourseRaw(userId: number, courseId: number) {
     select: COURSE_DETAIL_SELECT,
   })
 }
-
+export function getCoursePublicRaw(courseId: number) {
+  return prisma.course.findFirst({
+    where: { id: courseId, isDelete: false },
+    select: COURSE_DETAIL_SELECT,
+  })
+}
 /**
  * Count modules of a course
  */

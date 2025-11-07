@@ -172,4 +172,19 @@ export class CourseService {
   listPublicCourses(query: ListCourseQueryType): Promise<ListCourseResType> {
     return this.courseRepository.listPublicCourses(query)
   }
+
+  /**
+   * Retrieves detailed information for a single public course (Approved only).
+   *
+   * - Does not require authentication.
+   * - Only returns if the course is **Approved** and **not deleted**.
+   *
+   * @param courseId - ID of the course to fetch
+   * @returns Detailed course information for public display
+   *
+   * @throws BadRequestException - If the course is not found or not approved
+   */
+  async getPublicCourseDetail(courseId: number): Promise<GetCourseResType> {
+    return this.courseRepository.getPublicCourseDetail(courseId)
+  }
 }

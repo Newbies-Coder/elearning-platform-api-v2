@@ -22,6 +22,7 @@ import {
   countModules,
   diagnoseCourseFailure,
   formatCourse,
+  getCoursePublicRaw,
   getCourseRaw,
 } from 'src/shared/helper/course.helper'
 import { ValidationService } from 'src/shared/services/validation.service'
@@ -414,5 +415,25 @@ export class CourseRepository {
       skip: query.skip,
       take: query.take,
     }
+  }
+
+  /**
+   * Retrieves detailed information of a course visible to the public.
+   * - Only returns if the course is Approved and not deleted.
+   * - Converts price and other numeric fields properly.
+   *
+   * @param courseId - ID of the course to fetch
+   * @returns Detailed course object formatted for client
+   *
+   * @throws BadRequestException - If course not found or not approved
+   */
+  async getPublicCourseDetail(courseId: number): Promise<GetCourseResType> {
+    const course = await getCoursePublicRaw(courseId)
+
+    if (!course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
+
+    return formatCourse(course)
   }
 }
