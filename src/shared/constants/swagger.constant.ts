@@ -452,6 +452,11 @@ export const RESPONSE_MESSAGES = {
       message: 'Course status updated successfully',
       description: 'The course status has been updated',
     },
+    LIST_PUBLIC: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Public course list retrieved successfully',
+      description: 'Approved courses were fetched successfully.',
+    },
   },
   COUPON: {
     CREATED: {

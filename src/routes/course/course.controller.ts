@@ -1,3 +1,4 @@
+import { IsPublic } from './../../shared/decorator/auth.decorator'
 import { Body, Delete, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Get, Query, Put } from '@nestjs/common'
 import { Controller } from '@nestjs/common'
 import { ZodSerializerDto } from 'nestjs-zod'
@@ -125,7 +126,30 @@ export class CourseController {
   ): Promise<{ message: string }> {
     return this.courseService.restoreCourse(userId, id)
   }
-
+  /**
+   * API endpoint to list publicly available courses.
+   *
+   * - No authentication required (`@IsPublic()` decorator).
+   * - Returns only **Approved** and **non-deleted** courses.
+   * - Supports pagination and optional filter by `categoryId`.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `ListCourseResDTO`.
+   *
+   * @param query - Query parameters for pagination and filtering, validated by `ListCourseQueryDTO`
+   * @returns Paginated list of approved courses accessible to the public
+   */
+  @IsPublic()
+  @Get('public')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Public list courses',
+    description: 'List approved courses with pagination and optional category filter. No auth required.',
+  })
+  @ZodSerializerDto(ListCourseResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.LIST_PUBLIC, ListCourseResDTO)
+  listPublic(@Query() query: ListCourseQueryDTO) {
+    return this.courseService.listPublicCourses(query)
+  }
   /**
    * API endpoint to fetch detailed information of a specific course.
    *

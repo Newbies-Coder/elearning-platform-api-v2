@@ -157,5 +157,19 @@ export class CourseService {
     return this.courseRepository.updateCourseStatus(userId, courseId, body)
   }
 
-
+  /**
+   * Retrieves a public, paginated list of courses (no authentication required).
+   *
+   * - Only returns courses that are **Approved** and **not deleted**.
+   * - Supports pagination using `skip` and `take`.
+   * - Supports optional filter by `categoryId`.
+   * - Intended for public course browsing (no user context required).
+   *
+   * @param query - Query parameters for pagination and filtering (`skip`, `take`, `categoryId`).
+   * @returns A paginated list of approved, publicly visible courses with metadata (`items`, `total`, `skip`, `take`).
+   *
+   */
+  listPublicCourses(query: ListCourseQueryType): Promise<ListCourseResType> {
+    return this.courseRepository.listPublicCourses(query)
+  }
 }

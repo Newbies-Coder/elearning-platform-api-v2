@@ -384,4 +384,35 @@ export class CourseRepository {
       lessonCount,
     }
   }
+  /**
+   * Public list: anyone can see Approved courses (not deleted).
+   * - Forces status = Approved
+   * - Supports pagination and categoryId filter (optional)
+   * - Reuses existing ListCourseResType
+   */
+  async listPublicCourses(query: ListCourseQueryType): Promise<ListCourseResType> {
+    const where: Prisma.CourseWhereInput = {
+      isDelete: false,
+      status: CourseStatus.Approved, // force Approved for public
+      ...(query.categoryId && { categoryId: query.categoryId }),
+    }
+
+    const [courses, total] = await this.prismaService.$transaction([
+      this.prismaService.course.findMany({
+        where,
+        select: COURSE_DETAIL_SELECT, 
+        orderBy: { createdAt: 'desc' },
+        skip: query.skip,
+        take: query.take,
+      }),
+      this.prismaService.course.count({ where }),
+    ])
+
+    return {
+      items: courses.map(formatCourse),
+      total,
+      skip: query.skip,
+      take: query.take,
+    }
+  }
 }
