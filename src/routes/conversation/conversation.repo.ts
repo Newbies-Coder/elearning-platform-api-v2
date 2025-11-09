@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import {
   ConversationResponseType,
@@ -13,7 +13,8 @@ import {
   MessageNotFoundException,
   UserNotInConversationException,
 } from './conversation.error'
-import { MessageType, ParticipantRole, Prisma } from '@prisma/client'
+import { ConversationType, MessageType, ParticipantRole, Prisma } from '@prisma/client'
+import { JoinRequestStatus } from 'src/shared/constants/conversation.constant'
 
 const LIST_MESSAGES_SKIP = 0
 const LIST_MESSAGES_TAKE = 20
@@ -152,13 +153,22 @@ export class ConversationRepository {
   ) {
     const [data, total] = await this.prismaService.$transaction([
       this.prismaService.conversation.findMany({
-        where: { participants: { some: { userId } } },
+        where: {
+          participants: {
+            some: {
+              userId,
+              OR: [{ hiddenAt: null }, { hiddenAt: { equals: null } }],
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip,
         take,
         select: CONVERSATION_DEFAULT_SELECT,
       }),
-      this.prismaService.conversation.count(),
+      this.prismaService.conversationParticipant.count({
+        where: { userId, hiddenAt: null },
+      }),
     ])
     return {
       data,
@@ -169,6 +179,50 @@ export class ConversationRepository {
         totalPages: Math.ceil(total / take),
       },
     }
+  }
+
+  /**
+   * Allows a user to leave a specific conversation.
+   *
+   * @param conversationId - The unique ID of the conversation the user wants to leave.
+   * @param userId - The ID of the user who is leaving the conversation.
+   * @returns An object containing the leave result, including:
+   *  - `conversationId`: The ID of the conversation.
+   *  - `leftBy`: The ID of the user who left.
+   *  - `hidden`: Boolean indicating if the conversation was soft-hidden (for DIRECT).
+   *  - `remaining`: (Optional) The number of participants remaining (for GROUP conversations).
+   */
+  async leaveConversation(conversationId: number, userId: number) {
+    await this.verifyMember(conversationId, userId)
+
+    const conv = await this.prismaService.conversation.findUnique({
+      where: { id: conversationId },
+      select: { id: true, type: true, isActive: true, participants: { select: { userId: true } } },
+    })
+    if (!conv) throw ConversationNotFoundException
+
+    const participantCount = conv.participants.length
+
+    return this.prismaService.$transaction(async (tx) => {
+      if (conv.type === ConversationType.DIRECT) {
+        await tx.conversationParticipant.update({
+          where: { conversationId_userId: { conversationId, userId } },
+          data: { hiddenAt: new Date() },
+        })
+        return { conversationId, leftBy: userId, hidden: true }
+      }
+
+      await tx.conversationParticipant.delete({
+        where: { conversationId_userId: { conversationId, userId } },
+      })
+
+      const remaining = participantCount - 1
+      if (remaining <= 0) {
+        await tx.conversation.update({ where: { id: conversationId }, data: { isActive: false } })
+      }
+
+      return { conversationId, leftBy: userId, hidden: false, remaining }
+    })
   }
 
   /**
@@ -205,7 +259,16 @@ export class ConversationRepository {
    */
   async listMessages(conversationId: number, userId: number, skip: number = 0, take: number = 10) {
     await this.verifyMember(conversationId, userId)
+
+    const participant = await this.prismaService.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId, userId } },
+      select: { hiddenAt: true },
+    })
+
     const where: Prisma.MessageWhereInput = { conversationId, deletedAt: null }
+    if (participant?.hiddenAt) {
+      where.sentAt = { gte: participant.hiddenAt }
+    }
     const [data, total] = await Promise.all([
       this.prismaService.message.findMany({
         where,
@@ -412,5 +475,157 @@ export class ConversationRepository {
         totalPages: Math.ceil(total / take),
       },
     }
+  }
+
+  /**
+   * Pin a specific message in a conversation.
+   *
+   * @param messageId - The ID of the message to be pinned.
+   * @param userId - The ID of the user performing the pin action.
+   * @returns The pinned message record, including metadata and related message details.
+   */
+  async pinMessage(messageId: number, userId: number) {
+    const msg = await this.findMessageById(messageId)
+    await this.verifyMember(msg.conversationId, userId)
+
+    const pin = await this.prismaService.messagePin.upsert({
+      where: { messageId },
+      create: { messageId, pinnedById: userId },
+      update: {},
+      include: {
+        message: { select: { conversationId: true, senderId: true, content: true, sentAt: true } },
+      },
+    })
+    return pin
+  }
+
+  /**
+   * Unpin a specific message in a conversation.
+   *
+   * @param messageId - The ID of the message to unpin.
+   * @param userId - The ID of the user performing the unpin action.
+   * @returns An object confirming successful unpinning, including `{ messageId, unpinned: true }`.
+   */
+  async unpinMessage(messageId: number, userId: number) {
+    const msg = await this.findMessageById(messageId)
+    await this.verifyMember(msg.conversationId, userId)
+
+    await this.prismaService.messagePin.deleteMany({ where: { messageId } })
+    return { messageId, unpinned: true }
+  }
+
+  /**
+   * Retrieve a paginated list of pinned messages within a conversation.
+   *
+   * @param conversationId - The ID of the conversation to retrieve pinned messages from.
+   * @param userId - The ID of the current user (must be a conversation participant).
+   * @param skip - Number of records to skip (default: 0).
+   * @param take - Number of records to fetch per page (default: 20).
+   * @returns A paginated object containing pinned messages and pagination metadata.
+   */
+  async listPinnedMessages(conversationId: number, userId: number, skip = 0, take = 20) {
+    await this.verifyMember(conversationId, userId)
+
+    const where: Prisma.MessagePinWhereInput = {
+      message: { conversationId, deletedAt: null },
+    }
+
+    const [pins, total] = await Promise.all([
+      this.prismaService.messagePin.findMany({
+        where,
+        orderBy: { pinnedAt: 'desc' },
+        skip,
+        take,
+        include: {
+          message: { select: MESSAGE_DEFAULT_SELECT },
+        },
+      }),
+      this.prismaService.messagePin.count({ where }),
+    ])
+
+    return {
+      data: pins.map((p) => ({
+        pinnedAt: p.pinnedAt,
+        pinnedById: p.pinnedById,
+        ...p.message,
+      })),
+      pagination: {
+        page: Math.floor(skip / take) + 1,
+        limit: take,
+        total,
+        totalPages: Math.ceil(total / take),
+      },
+    }
+  }
+
+  async inviteMember(conversationId: number, inviterId: number, targetUserId: number) {
+    await this.verifyMember(conversationId, inviterId)
+
+    const inviter = await this.prismaService.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId, userId: inviterId } },
+      select: { role: true },
+    })
+
+    if (!inviter) throw UserNotInConversationException
+
+    if (inviter.role === ParticipantRole.MODERATOR) {
+      // Thêm thẳng
+      await this.prismaService.conversationParticipant.upsert({
+        where: { conversationId_userId: { conversationId, userId: targetUserId } },
+        create: { conversationId, userId: targetUserId, role: ParticipantRole.MEMBER },
+        update: {},
+      })
+      return { conversationId, invitedBy: inviterId, userId: targetUserId, approved: true }
+    } else {
+      // Gửi yêu cầu chờ duyệt
+      await this.prismaService.conversationJoinRequest.create({
+        data: { conversationId, requesterId: inviterId, invitedUserId: targetUserId },
+      })
+      return { conversationId, invitedBy: inviterId, userId: targetUserId, approved: false }
+    }
+  }
+
+  async approveJoinRequest(requestId: number, moderatorId: number, approve: boolean) {
+    const request = await this.prismaService.conversationJoinRequest.findUnique({
+      where: { id: requestId },
+    })
+    if (!request) throw new NotFoundException('Join request not found')
+
+    const mod = await this.prismaService.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId: request.conversationId, userId: moderatorId } },
+      select: { role: true },
+    })
+    if (!mod || mod.role !== ParticipantRole.MODERATOR)
+      throw new ForbiddenException('Only moderators can approve requests')
+
+    const status = approve ? JoinRequestStatus.APPROVED : JoinRequestStatus.REJECTED
+    await this.prismaService.conversationJoinRequest.update({
+      where: { id: requestId },
+      data: { status },
+    })
+
+    if (approve) {
+      await this.prismaService.conversationParticipant.create({
+        data: { conversationId: request.conversationId, userId: request.invitedUserId },
+      })
+    }
+
+    return { requestId, status, conversationId: request.conversationId, invitedUserId: request.invitedUserId }
+  }
+
+  async kickMember(conversationId: number, moderatorId: number, targetUserId: number) {
+    const mod = await this.prismaService.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId, userId: moderatorId } },
+      select: { role: true },
+    })
+
+    if (!mod || mod.role !== ParticipantRole.MODERATOR)
+      throw new ForbiddenException('Only moderators can remove members')
+
+    await this.prismaService.conversationParticipant.delete({
+      where: { conversationId_userId: { conversationId, userId: targetUserId } },
+    })
+
+    return { conversationId, removedUserId: targetUserId }
   }
 }
