@@ -1,6 +1,45 @@
 import { HttpStatusCode } from '../swagger/swagger.interface'
 
 export const RESPONSE_MESSAGES = {
+  ORDER: {
+    BUY_NOW: {
+      statusCode: 201,
+      message: 'Buy-now order created',
+      description: 'Order snapshot created and MoMo session initialized. Redirect user to the returned payUrl.',
+    },
+    CART_CHECKOUT: {
+      statusCode: 201,
+      message: 'Cart checkout order created',
+      description: 'Cart order snapshot created and MoMo session initialized. Redirect user to the returned payUrl.',
+    },
+    IPN: {
+      statusCode: 200,
+      message: 'MoMo IPN processed',
+      description: 'Payment notification verified and order status updated accordingly.',
+    },
+  },
+  WISHLIST: {
+    LIST: {
+      statusCode: 200,
+      message: 'Wishlist list retrieved successfully',
+      description: 'The wishlist items were fetched successfully.',
+    },
+    ADDED: {
+      statusCode: 201,
+      message: 'Added to wishlist',
+      description: 'The course was added to wishlist.',
+    },
+    REMOVED: {
+      statusCode: 200,
+      message: 'Removed from wishlist',
+      description: 'The course was removed from wishlist.',
+    },
+    CLEARED: {
+      statusCode: 200,
+      message: 'Wishlist cleared',
+      description: 'All wishlist items were cleared.',
+    },
+  },
   CART: {
     LIST: {
       statusCode: HttpStatusCode.OK,

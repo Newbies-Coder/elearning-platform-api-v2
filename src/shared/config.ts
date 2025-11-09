@@ -115,6 +115,14 @@ const EnvSchema = z.object({
     }),
   SWAGGER_USERNAME: z.string().min(1, 'SWAGGER_USERNAME cannot be empty'),
   SWAGGER_PASSWORD: z.string().min(8, 'SWAGGER_PASSWORD must be at least 8 characters'),
+  MOMO_PARTNER_CODE: z.string().min(1, 'MOMO_PARTNER_CODE is required'),
+  MOMO_ACCESS_KEY: z.string().min(1, 'MOMO_ACCESS_KEY is required'),
+  MOMO_SECRET_KEY: z.string().min(1, 'MOMO_SECRET_KEY is required'),
+  MOMO_CREATE_URL: z.string().url({ message: 'MOMO_CREATE_URL must be a valid URL' }),
+
+  APP_BASE_URL: z.string().url({ message: 'APP_BASE_URL must be a valid URL' }),
+  MOMO_REDIRECT_URL: z.string().url({ message: 'MOMO_REDIRECT_URL must be a valid URL' }),
+  MOMO_IPN_URL: z.string().url({ message: 'MOMO_IPN_URL must be a valid URL' }),
 })
 
 // Parse and validate process.env
@@ -175,6 +183,19 @@ export const envConfig = {
   retryAttempts: parsedEnv.data.CLOUDINARY_RETRY_ATTEMPTS,
   minTimeoutMs: parsedEnv.data.CLOUDINARY_MIN_TIMEOUT_MS,
   maxTimeoutMs: parsedEnv.data.CLOUDINARY_MAX_TIMEOUT_MS,
+
+  /** App base URL for redirects (used by MoMo redirect/ipn defaults) */
+  appBaseUrl: parsedEnv.data.APP_BASE_URL,
+
+  /** MoMo configuration group (used across order/momo services) */
+  momo: {
+    partnerCode: parsedEnv.data.MOMO_PARTNER_CODE,
+    accessKey: parsedEnv.data.MOMO_ACCESS_KEY,
+    secretKey: parsedEnv.data.MOMO_SECRET_KEY,
+    createUrl: parsedEnv.data.MOMO_CREATE_URL,
+    redirectUrl: parsedEnv.data.MOMO_REDIRECT_URL,
+    ipnUrl: parsedEnv.data.MOMO_IPN_URL,
+  },
 }
 
 export const ConfigGroups = {
