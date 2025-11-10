@@ -14,6 +14,7 @@ import {
 import { ConversationRepository } from './conversation.repo'
 import { ConversationGateway } from './conversation.gateway'
 import { MessageType } from '@prisma/client'
+import { JoinRequestStatus } from 'src/shared/constants/conversation.constant'
 
 @Injectable()
 export class ConversationService {
@@ -86,6 +87,27 @@ export class ConversationService {
    */
   async listConversations(userId: number, skip: number, take: number) {
     return this.conservationRepository.listConversations(userId, skip, take)
+  }
+
+  /**
+   * Handles the logic for a user leaving a conversation.
+   *
+   * @param conversationId - The unique ID of the conversation to leave.
+   * @param userId - The ID of the authenticated user who is leaving the conversation.
+   * @returns The result object from the repository, including:
+   *  - `conversationId`: ID of the conversation.
+   *  - `leftBy`: ID of the user who left.
+   *  - `hidden`: Whether the conversation was soft-hidden (for DIRECT) or removed (for GROUP).
+   *  - `remaining`: (For group chats) number of participants remaining after the user leaves.
+   */
+  async leaveConversation(conversationId: number, userId: number) {
+    const res = await this.conservationRepository.leaveConversation(conversationId, userId)
+    this.conversationGateway.io.to(`conv-${conversationId}`).emit('memberLeft', {
+      conversationId,
+      userId,
+      remaining: res.remaining,
+    })
+    return res
   }
 
   /**
@@ -225,5 +247,102 @@ export class ConversationService {
    */
   async listMembers(conversationId: number, userId: number, skip: number, take: number) {
     return this.conservationRepository.listMembers(conversationId, userId, skip, take)
+  }
+
+  /**
+   * Pin a specific message within a conversation.
+   *
+   * @param messageId - The ID of the message to be pinned.
+   * @param userId - The ID of the user performing the pin action.
+   * @returns The created pin record, including pinnedAt timestamp and pinnedBy user.
+   */
+  async pinMessage(messageId: number, userId: number) {
+    const pin = await this.conservationRepository.pinMessage(messageId, userId)
+    this.conversationGateway.io
+      .to(`conv-${pin.message.conversationId}`)
+      .emit('messagePinned', { messageId: pin.messageId, pinnedAt: pin.pinnedAt, pinnedById: pin.pinnedById })
+    return pin
+  }
+
+  /**
+   * Unpin a previously pinned message from a conversation.
+   *
+   * @param messageId - The ID of the pinned message to unpin.
+   * @param userId - The ID of the user performing the unpin action.
+   * @returns The result of the unpin operation (e.g., deleted pin record or status).
+   */
+  async unpinMessage(messageId: number, userId: number) {
+    const m = await this.conservationRepository.findMessageById(messageId)
+    const res = await this.conservationRepository.unpinMessage(messageId, userId)
+    this.conversationGateway.io.to(`conv-${m.conversationId}`).emit('messageUnpinned', { messageId })
+    return res
+  }
+
+  /**
+   * Retrieve a paginated list of pinned messages within a conversation.
+   *
+   * @param conversationId - The ID of the conversation.
+   * @param userId - The ID of the current user; must be a participant in the conversation.
+   * @param skip - Number of records to skip (for pagination).
+   * @param take - Number of records to return (for pagination).
+   * @returns A paginated list of pinned messages, including metadata and message details.
+   */
+  async listPinnedMessages(conversationId: number, userId: number, skip: number, take: number) {
+    return this.conservationRepository.listPinnedMessages(conversationId, userId, skip, take)
+  }
+
+  /**
+   * Invite a user into a GROUP conversation.
+   * - MODERATOR: adds immediately (approved = true)
+   * - MEMBER: creates a pending request (approved = false)
+   */
+  async inviteMember(conversationId: number, inviterId: number, targetUserId: number) {
+    const res = await this.conservationRepository.inviteMember(conversationId, inviterId, targetUserId)
+
+    if (res.approved) {
+      this.conversationGateway.io.to(`conv-${conversationId}`).emit('memberInvited', {
+        conversationId,
+        invitedBy: inviterId,
+        userId: targetUserId,
+        approved: true,
+      })
+    } else {
+      this.conversationGateway.io.to(`conv-${conversationId}`).emit('joinRequestCreated', {
+        conversationId,
+        requesterId: inviterId,
+        invitedUserId: targetUserId,
+        status: JoinRequestStatus,
+      })
+    }
+    return res
+  }
+
+  async approveJoinRequest(requestId: number, moderatorId: number, approve: boolean) {
+    const res = await this.conservationRepository.approveJoinRequest(requestId, moderatorId, approve)
+    this.conversationGateway.io.to(`conv-${res.conversationId}`).emit('joinRequestUpdated', {
+      conversationId: res.conversationId,
+      requestId,
+      status: res.status,
+      actedBy: moderatorId,
+    })
+
+    if (res.status === JoinRequestStatus.APPROVED) {
+      this.conversationGateway.io.to(`conv-${res.conversationId}`).emit('memberJoined', {
+        conversationId: res.conversationId,
+        userId: res.invitedUserId,
+        via: 'approval',
+      })
+    }
+    return res
+  }
+
+  async kickMember(conversationId: number, moderatorId: number, targetUserId: number) {
+    const res = await this.conservationRepository.kickMember(conversationId, moderatorId, targetUserId)
+    this.conversationGateway.io.to(`conv-${conversationId}`).emit('memberKicked', {
+      conversationId,
+      removedUserId: targetUserId,
+      actedBy: moderatorId,
+    })
+    return res
   }
 }
