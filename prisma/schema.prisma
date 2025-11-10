@@ -1436,6 +1436,7 @@ model ConversationParticipant {
   userId         Int
   role           ParticipantRole @default(MEMBER)
   joinedAt       DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
   lastReadAt     DateTime?
   isActive       Boolean         @default(true)
   leftAt         DateTime?
@@ -1452,7 +1453,6 @@ model ConversationJoinRequest {
   conversationId Int
   requesterId    Int
   invitedUserId  Int
-  code 
   status         JoinRequestStatus @default(PENDING)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt

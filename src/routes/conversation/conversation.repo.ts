@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import {
   ConversationResponseType,
@@ -195,15 +195,19 @@ export class ConversationRepository {
   async leaveConversation(conversationId: number, userId: number) {
     await this.verifyMember(conversationId, userId)
 
-    const conv = await this.prismaService.conversation.findUnique({
-      where: { id: conversationId },
-      select: { id: true, type: true, isActive: true, participants: { select: { userId: true } } },
-    })
-    if (!conv) throw ConversationNotFoundException
-
-    const participantCount = conv.participants.length
-
     return this.prismaService.$transaction(async (tx) => {
+      const conv = await tx.conversation.findUnique({
+        where: { id: conversationId },
+        select: {
+          id: true,
+          type: true,
+          isActive: true,
+          participants: { select: { userId: true } },
+        },
+      })
+
+      if (!conv) throw ConversationNotFoundException
+
       if (conv.type === ConversationType.DIRECT) {
         await tx.conversationParticipant.update({
           where: { conversationId_userId: { conversationId, userId } },
@@ -216,9 +220,15 @@ export class ConversationRepository {
         where: { conversationId_userId: { conversationId, userId } },
       })
 
-      const remaining = participantCount - 1
+      const remaining = await tx.conversationParticipant.count({
+        where: { conversationId },
+      })
+
       if (remaining <= 0) {
-        await tx.conversation.update({ where: { id: conversationId }, data: { isActive: false } })
+        await tx.conversation.update({
+          where: { id: conversationId },
+          data: { isActive: false },
+        })
       }
 
       return { conversationId, leftBy: userId, hidden: false, remaining }
@@ -560,24 +570,31 @@ export class ConversationRepository {
 
   async inviteMember(conversationId: number, inviterId: number, targetUserId: number) {
     await this.verifyMember(conversationId, inviterId)
+    const existing = await this.prismaService.conversationParticipant.findUnique({
+      where: { conversationId_userId: { conversationId, userId: targetUserId } },
+    })
+    if (existing) throw new BadRequestException('User already member')
 
     const inviter = await this.prismaService.conversationParticipant.findUnique({
       where: { conversationId_userId: { conversationId, userId: inviterId } },
       select: { role: true },
     })
-
     if (!inviter) throw UserNotInConversationException
 
     if (inviter.role === ParticipantRole.MODERATOR) {
-      // Thêm thẳng
-      await this.prismaService.conversationParticipant.upsert({
+      const upserted = await this.prismaService.conversationParticipant.upsert({
         where: { conversationId_userId: { conversationId, userId: targetUserId } },
         create: { conversationId, userId: targetUserId, role: ParticipantRole.MEMBER },
-        update: {},
+        update: { updatedAt: new Date() },
       })
-      return { conversationId, invitedBy: inviterId, userId: targetUserId, approved: true }
+
+      return {
+        conversationId,
+        invitedBy: inviterId,
+        userId: targetUserId,
+        approved: true,
+      }
     } else {
-      // Gửi yêu cầu chờ duyệt
       await this.prismaService.conversationJoinRequest.create({
         data: { conversationId, requesterId: inviterId, invitedUserId: targetUserId },
       })
