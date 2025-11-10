@@ -110,6 +110,11 @@ export const RESPONSE_MESSAGES = {
       message: 'Public profile fetched successfully',
       description: 'Public profile details were retrieved successfully',
     },
+    TEACHER_LIST: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Teachers retrieved successfully',
+      description: 'Public list of teachers returned successfully.',
+    },
   },
   QUIZ: {
     CREATED: {
@@ -451,6 +456,11 @@ export const RESPONSE_MESSAGES = {
       statusCode: HttpStatusCode.OK,
       message: 'Course status updated successfully',
       description: 'The course status has been updated',
+    },
+    LIST_PUBLIC: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Public course list retrieved successfully',
+      description: 'Approved courses were fetched successfully.',
     },
   },
   COUPON: {

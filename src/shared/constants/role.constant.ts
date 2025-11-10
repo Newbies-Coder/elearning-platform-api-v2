@@ -22,3 +22,5 @@ export interface SanitizeOptions {
 export interface FieldPolicy {
   [role: string]: string[] 
 }
+
+

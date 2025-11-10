@@ -1,3 +1,4 @@
+import { IsPublic } from './../../shared/decorator/auth.decorator'
 import { Body, Delete, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Get, Query, Put } from '@nestjs/common'
 import { Controller } from '@nestjs/common'
 import { ZodSerializerDto } from 'nestjs-zod'
@@ -125,7 +126,53 @@ export class CourseController {
   ): Promise<{ message: string }> {
     return this.courseService.restoreCourse(userId, id)
   }
-
+  /**
+   * API endpoint to list publicly available courses.
+   *
+   * - No authentication required (`@IsPublic()` decorator).
+   * - Returns only **Approved** and **non-deleted** courses.
+   * - Supports pagination and optional filter by `categoryId`.
+   * - Returns HTTP 200 (OK) on success.
+   * - The response is serialized using `ListCourseResDTO`.
+   *
+   * @param query - Query parameters for pagination and filtering, validated by `ListCourseQueryDTO`
+   * @returns Paginated list of approved courses accessible to the public
+   */
+  @IsPublic()
+  @Get('public')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Public list courses',
+    description: 'List approved courses with pagination and optional category filter. No auth required.',
+  })
+  @ZodSerializerDto(ListCourseResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.LIST_PUBLIC, ListCourseResDTO)
+  listPublic(@Query() query: ListCourseQueryDTO) {
+    return this.courseService.listPublicCourses(query)
+  }
+  /**
+   * Public API endpoint to fetch detailed information of an approved course.
+   *
+   * - No authentication required.
+   * - Only returns course details if the course is **Approved** and **not deleted**.
+   * - Intended for clients browsing course detail pages.
+   *
+   * @param id - ID of the course to fetch (extracted from the URL parameter)
+   * @returns Detailed information of the approved course
+   */
+  @Get('public/:id')
+  @IsPublic()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get public course detail',
+    description: 'Fetch full details of an approved course for public clients. No auth required.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ZodSerializerDto(GetCourseResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.DETAIL, GetCourseResDTO)
+  getPublicCourseDetail(@Param('id', ParseIntPipe) id: number) {
+    return this.courseService.getPublicCourseDetail(id)
+  }
   /**
    * API endpoint to fetch detailed information of a specific course.
    *
@@ -239,4 +286,6 @@ export class CourseController {
   ) {
     return this.courseService.updateCourseStatus(userId, id, body)
   }
+  
+  
 }
