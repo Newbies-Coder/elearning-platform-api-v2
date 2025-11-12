@@ -138,6 +138,29 @@ export class ConversationController {
   }
 
   /**
+   * Allows the authenticated user to leave a specific conversation.
+   *
+   * @route POST /conversations/:id/leave
+   * @param id - The unique ID of the conversation to leave.
+   * @auth Requires a valid bearer token (AuthTypes.BEARER).
+   * @returns
+   * - For **GROUP** conversations: removes the user as a participant.
+   * - For **DIRECT** (1-on-1) conversations: the conversation is *soft-hidden* for the user (not deleted).
+   */
+  @Post(':id/leave')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Leave a conversation',
+    description:
+      'Remove the current user from the conversation. For DIRECT (1-1), policy can deactivate when no one remains.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Conversation ID' })
+  async leave(@Param('id', ParseIntPipe) id: number, @ActiveUser('userId') userId: number) {
+    return this.conversationService.leaveConversation(id, userId)
+  }
+
+  /**
    * Send a new message in a specific conversation.
    *
    * @route POST /conversations/:id/messages
@@ -423,5 +446,205 @@ export class ConversationController {
   ) {
     const { skip: s, take: t } = parseSkipTake(skip, take)
     return this.conversationService.listMembers(conversationId, userId, s, t)
+  }
+
+  /**
+   * Pin a specific message in a conversation.
+   *
+   * @route POST /conversations/messages/:messageId/pin
+   * @param messageId - The ID of the message to pin.
+   * @auth Requires a valid bearer access token. The user must be a member of the conversation.
+   * @returns The pinned message information or confirmation result.
+   */
+  @Post('messages/:messageId/pin')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Pin a message' })
+  async pin(@Param('messageId', ParseIntPipe) messageId: number, @ActiveUser('userId') userId: number) {
+    return this.conversationService.pinMessage(messageId, userId)
+  }
+
+  /**
+   * Unpin a previously pinned message.
+   *
+   * @route DELETE /conversations/messages/:messageId/pin
+   * @param messageId - The ID of the pinned message to unpin.
+   * @auth Requires a valid bearer access token. The user must be a member of the conversation.
+   * @returns Confirmation that the message has been successfully unpinned.
+   */
+  @Delete('messages/:messageId/pin')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Unpin a message' })
+  async unpin(@Param('messageId', ParseIntPipe) messageId: number, @ActiveUser('userId') userId: number) {
+    return this.conversationService.unpinMessage(messageId, userId)
+  }
+
+  /**
+   * Retrieve a paginated list of pinned messages within a specific conversation.
+   *
+   * @route GET /conversations/:conversationId/pins
+   * @param conversationId - The ID of the conversation.
+   * @query skip, take - Optional pagination parameters.
+   * @auth Requires a valid bearer access token. The user must be a participant of the conversation.
+   * @returns A paginated list of pinned messages, sorted by pin time or message time.
+   */
+  @Get(':conversationId/pins')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'List pinned messages in a conversation' })
+  @ApiQuery({ name: 'skip', required: false, type: Number })
+  @ApiQuery({ name: 'take', required: false, type: Number })
+  async listPins(
+    @Param('conversationId', ParseIntPipe) conversationId: number,
+    @ActiveUser('userId') userId: number,
+    @Query('skip') skip?: string,
+    @Query('take') take?: string,
+  ) {
+    const { skip: s, take: t } = parseSkipTake(skip, take)
+    return this.conversationService.listPinnedMessages(conversationId, userId, s, t)
+  }
+
+  /**
+   * Invite a user into a GROUP conversation.
+   *
+   * Policy:
+   * - MODERATOR: the target user is added immediately (no approval needed).
+   * - MEMBER: creates a pending join request that must be approved by a MODERATOR.
+   *
+   * @route POST /conversations/:id/members/invite
+   * @param id - Conversation ID (must be a GROUP conversation).
+   * @body { userId: number } - The ID of the user to invite.
+   * @auth Requires a valid bearer token. The inviter must be a participant.
+   * @returns An object describing the result:
+   *  - `{ conversationId, invitedBy, userId, approved: boolean }`
+   */
+  @Post(':id/members/invite')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Invite a user to a GROUP conversation',
+    description:
+      'If the inviter is a MODERATOR, the user joins immediately. If the inviter is a MEMBER, a pending join request is created and must be approved by a MODERATOR.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Conversation ID (GROUP only)' })
+  @ApiBody({
+    description: 'Payload to invite a user by ID.',
+    schema: {
+      type: 'object',
+      required: ['userId'],
+      properties: {
+        userId: { type: 'number', example: 77, description: 'ID of the user to invite' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Invitation created. If inviter is MODERATOR, the user is added immediately.',
+    schema: {
+      type: 'object',
+      properties: {
+        conversationId: { type: 'number', example: 42 },
+        invitedBy: { type: 'number', example: 12 },
+        userId: { type: 'number', example: 77 },
+        approved: { type: 'boolean', example: true },
+      },
+    },
+  })
+  async inviteMember(
+    @Param('id', ParseIntPipe) conversationId: number,
+    @ActiveUser('userId') inviterId: number,
+    @Body() body: { userId: number },
+  ) {
+    return this.conversationService.inviteMember(conversationId, inviterId, body.userId)
+  }
+
+  /**
+   * Approve or reject a pending join request (MODERATOR only).
+   *
+   * @route POST /conversations/requests/:requestId/approve
+   * @param requestId - The ID of the pending join request.
+   * @body { approve: boolean } - Whether to approve (true) or reject (false) the request.
+   * @auth Requires a valid bearer token. The caller must be MODERATOR of the conversation.
+   * @returns An object describing the result:
+   *  - When approved: `{ requestId, status: 'APPROVED', conversationId, invitedUserId }`
+   *  - When rejected: `{ requestId, status: 'REJECTED', conversationId, invitedUserId }`
+   */
+  @Post('requests/:requestId/approve')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Approve/reject a join request (MODERATOR only)',
+    description:
+      'Moderators can approve or reject pending join requests. On approval, the invited user will be added to the conversation.',
+  })
+  @ApiParam({ name: 'requestId', type: Number, description: 'Join request ID' })
+  @ApiBody({
+    description: 'Approval payload',
+    schema: {
+      type: 'object',
+      required: ['approve'],
+      properties: {
+        approve: { type: 'boolean', example: true, description: 'Approve (true) or reject (false)' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Join request processed',
+    schema: {
+      type: 'object',
+      properties: {
+        requestId: { type: 'number', example: 5 },
+        status: { type: 'string', enum: ['APPROVED', 'REJECTED'], example: 'APPROVED' },
+        conversationId: { type: 'number', example: 42 },
+        invitedUserId: { type: 'number', example: 77 },
+      },
+    },
+  })
+  async approveJoinRequest(
+    @Param('requestId', ParseIntPipe) requestId: number,
+    @ActiveUser('userId') moderatorId: number,
+    @Body() body: { approve: boolean },
+  ) {
+    return this.conversationService.approveJoinRequest(requestId, moderatorId, body.approve)
+  }
+
+  /**
+   * Remove (kick) a member from a GROUP conversation (MODERATOR only).
+   *
+   * @route DELETE /conversations/:id/members/:targetUserId
+   * @param id - Conversation ID.
+   * @param targetUserId - The ID of the member to remove.
+   * @auth Requires a valid bearer token. The caller must be MODERATOR of the conversation.
+   * @returns A confirmation object: `{ conversationId, removedUserId }`
+   */
+  @Delete(':id/members/:targetUserId')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Kick a member from a GROUP conversation (MODERATOR only)',
+    description:
+      'Moderators can remove any member from the conversation. Emits a realtime event so clients can update their UI.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Conversation ID' })
+  @ApiParam({ name: 'targetUserId', type: Number, description: 'User ID of the member to remove' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Member removed successfully',
+    schema: {
+      type: 'object',
+      properties: {
+        conversationId: { type: 'number', example: 42 },
+        removedUserId: { type: 'number', example: 77 },
+      },
+    },
+  })
+  async kickMember(
+    @Param('id', ParseIntPipe) conversationId: number,
+    @Param('targetUserId', ParseIntPipe) targetUserId: number,
+    @ActiveUser('userId') moderatorId: number,
+  ) {
+    return this.conversationService.kickMember(conversationId, moderatorId, targetUserId)
   }
 }

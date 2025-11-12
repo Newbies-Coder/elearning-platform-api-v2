@@ -26,3 +26,8 @@ export const ReactionAction = {
 } as const
 
 export type ReactionActionValue = (typeof ReactionAction)[keyof typeof ReactionAction]
+export const JoinRequestStatus = {
+  PENDING: 'PENDING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED'
+} as const
