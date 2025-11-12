@@ -165,14 +165,16 @@ model User {
   createdBy    User?  @relation("CreatorUsers", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   createdUsers User[] @relation("CreatorUsers")
 
-  updatedById  								Int?
-  updatedBy    								User?  								@relation("UpdatorUsers", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  updatedUsers 								User[] 								@relation("UpdatorUsers")
+  updatedById  Int?
+  updatedBy    User?  @relation("UpdatorUsers", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  updatedUsers User[] @relation("UpdatorUsers")
 
-  qaThreadsAsAuthor     QaThread[]   @relation("QaThreadAuthor")
-  qaThreadsAsInstructor QaThread[]   @relation("QaThreadInstructor")
-  qaPosts               QaPost[]     @relation("QaPostAuthor")
-  qaReactions           QaReaction[] @relation("QaReactionByUser")
+  // === Back-relations cho Q&A (không tạo cột mới) ===
+  qaThreadsAsAuthor     QaThread[]     @relation("QaThreadAuthor")
+  qaThreadsAsInstructor QaThread[]     @relation("QaThreadInstructor")
+  qaPosts               QaPost[]       @relation("QaPostAuthor")
+  qaReactions           QaReaction[]   @relation("QaReactionByUser")
+  qaThreadReads         QaThreadRead[]
 
   deletedAt  DateTime?
   createdAt  DateTime     @default(now())
@@ -1408,19 +1410,20 @@ model Banner {
 }
 
 model Conversation {
-  id                Int       @id @default(autoincrement())
-  type              ConversationType
-  title             String?
-  description       String?
-  isActive          Boolean   @default(true)
-  createdAt         DateTime  @default(now())
-  createdBy         User?     @relation("createConversationByUser", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  createdById       Int?
-  updatedAt         DateTime  @updatedAt
-  updatedBy         User?     @relation("updateConversationByUser", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  updatedById       Int?
-  participants      ConversationParticipant[]
-  messages          Message[]
+  id           Int                       @id @default(autoincrement())
+  type         ConversationType
+  title        String?
+  description  String?
+  isActive     Boolean                   @default(true)
+  createdAt    DateTime                  @default(now())
+  createdBy    User?                     @relation("createConversationByUser", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  createdById  Int?
+  updatedAt    DateTime                  @updatedAt
+  updatedBy    User?                     @relation("updateConversationByUser", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  updatedById  Int?
+  participants ConversationParticipant[]
+  messages     Message[]
+  joinRequests ConversationJoinRequest[]
 
   @@index([type])
   @@index([isActive])
@@ -1428,16 +1431,18 @@ model Conversation {
 }
 
 model ConversationParticipant {
-  id                Int       @id @default(autoincrement())
-  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  conversationId    Int
-  user              User      @relation("userConversationParticipant",fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  userId            Int
-  role              ParticipantRole @default(MEMBER)
-  joinedAt          DateTime  @default(now())
-  lastReadAt        DateTime?
-  isActive          Boolean   @default(true)
-  leftAt            DateTime?
+  id             Int             @id @default(autoincrement())
+  conversation   Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  conversationId Int
+  user           User            @relation("userConversationParticipant", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId         Int
+  role           ParticipantRole @default(MEMBER)
+  joinedAt       DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  lastReadAt     DateTime?
+  isActive       Boolean         @default(true)
+  leftAt         DateTime?
+  hiddenAt       DateTime?
 
   @@unique([conversationId, userId])
   @@index([conversationId])
@@ -1458,26 +1463,27 @@ model ConversationJoinRequest {
 }
 
 model Message {
-  id                Int       @id @default(autoincrement())
-  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  conversationId    Int
-  sender            User?     @relation("senderMessage", fields: [senderId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  senderId          Int?
-  content           String
-  messageType       MessageType @default(TEXT)
-  attachments       Json?
-  replyToMessage    Message?  @relation("MessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  replyToMessageId  Int?
-  isEdited          Boolean   @default(false)
-  editedAt          DateTime?
-  isDeleted         Boolean   @default(false)
-  deletedAt         DateTime?
-  deletedBy         User?     @relation("deleteMessagenByUser", fields: [deletedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  deletedById       Int?
-  sentAt            DateTime  @default(now())
-  messageReads      MessageRead[]
-  messageReactions  MessageReaction[]
-  replies           Message[] @relation("MessageReplies")
+  id               Int               @id @default(autoincrement())
+  conversation     Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  conversationId   Int
+  sender           User?             @relation("senderMessage", fields: [senderId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  senderId         Int?
+  content          String
+  messageType      MessageType       @default(TEXT)
+  attachments      Json?
+  replyToMessage   Message?          @relation("MessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  replyToMessageId Int?
+  isEdited         Boolean           @default(false)
+  editedAt         DateTime?
+  isDeleted        Boolean           @default(false)
+  deletedAt        DateTime?
+  deletedBy        User?             @relation("deleteMessagenByUser", fields: [deletedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  deletedById      Int?
+  sentAt           DateTime          @default(now())
+  messageReads     MessageRead[]
+  messageReactions MessageReaction[]
+  replies          Message[]         @relation("MessageReplies")
+  MessagePin       MessagePin[]
 
   @@index([conversationId, sentAt], name: "message_conversation_time_index")
   @@index([senderId], name: "message_sender_index")
@@ -1552,6 +1558,135 @@ model FileUpload {
   @@index([uploadedById], name: "file_uploader_index")
   @@index([mimeType], name: "file_type_index")
   @@index([createdAt], name: "file_created_index")
+}
+
+
+/// ===== Q&A Module =====
+model QaThread {
+  id Int @id @default(autoincrement())
+
+  lesson       Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  lessonId     Int
+  course       Course @relation(fields: [courseId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  courseId     Int
+  instructor   User   @relation("QaThreadInstructor", fields: [instructorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  instructorId Int
+
+  author   User @relation("QaThreadAuthor", fields: [authorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  authorId Int
+
+  title   String?
+  content String
+
+  status     QaStatus @default(PENDING)
+  isResolved Boolean  @default(false)
+
+  // Accepted answer (có relation name riêng)
+  acceptedPostId Int?    @unique
+  acceptedPost   QaPost? @relation("QaThreadAcceptedAnswer", fields: [acceptedPostId], references: [id], onDelete: SetNull)
+
+  locked         Boolean   @default(false)
+  lastActivityAt DateTime?
+
+  // Danh sách post trong thread (đặt tên relation riêng)
+  posts QaPost[] @relation("QaThreadPosts")
+
+  // per-user read tracking
+  reads QaThreadRead[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  isDelete  Boolean   @default(false)
+  deletedAt DateTime?
+
+  @@index([lessonId])
+  @@index([courseId])
+  @@index([instructorId])
+  @@index([authorId])
+  @@index([status, isResolved])
+  @@index([createdAt])
+  @@index([lastActivityAt])
+  @@index([instructorId, status, isResolved, lastActivityAt])
+  @@index([courseId, lessonId, lastActivityAt])
+}
+
+model QaPost {
+  id Int @id @default(autoincrement())
+
+  // Gắn với thread bằng relation name "QaThreadPosts"
+  thread   QaThread @relation("QaThreadPosts", fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  threadId Int
+
+  author   User @relation("QaPostAuthor", fields: [authorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  authorId Int
+
+  content String
+
+  // Reply theo tầng
+  parentId Int?
+  parent   QaPost?  @relation("QaPostHierarchy", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  children QaPost[] @relation("QaPostHierarchy")
+
+  // Back-relation cho accepted answer (đối ứng với QaThread.acceptedPost)
+  acceptedForThread QaThread? @relation("QaThreadAcceptedAnswer")
+
+  reactions QaReaction[]
+
+  isEdited  Boolean   @default(false)
+  editedAt  DateTime?
+  isDelete  Boolean   @default(false)
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([threadId])
+  @@index([authorId])
+  @@index([parentId])
+  @@index([createdAt])
+}
+
+model QaReaction {
+  id Int @id @default(autoincrement())
+
+  post   QaPost @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  postId Int
+
+  user   User @relation("QaReactionByUser", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId Int
+
+  reaction  ReactionType
+  createdAt DateTime     @default(now())
+
+  @@unique([postId, userId, reaction])
+  @@index([postId])
+  @@index([userId])
+  @@index([postId, createdAt])
+}
+
+model QaThreadRead {
+  id         Int      @id @default(autoincrement())
+  thread     QaThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId   Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  lastReadAt DateTime @default(now())
+
+  @@unique([threadId, userId])
+  @@index([userId, lastReadAt])
+}
+
+enum QaStatus {
+  PENDING
+  UNREAD
+  RESOLVED
+}
+
+enum QaThreadStatus {
+  Open
+  PendingReply
+  Resolved
+  Closed
 }
 
 enum VerificationCodeType {
@@ -1808,15 +1943,4 @@ enum JoinRequestStatus {
   REJECTED
 }
 
-enum QaStatus {
-  PENDING
-  UNREAD
-  RESOLVED
-}
 
-enum QaThreadStatus {
-  Open
-  PendingReply
-  Resolved
-  Closed
-}
