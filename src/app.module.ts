@@ -29,6 +29,7 @@ import { ThrottlerModule } from '@nestjs/throttler'
 import { CartModule } from './routes/cart/cart.module';
 import { WishlistModule } from './routes/wishlist/wishlist.module';
 import { OrderModule } from './routes/order/order.module'
+import { QaModule } from './routes/qa/qa.module';
 
 
 
@@ -68,6 +69,7 @@ const LIMIT_THROTTLER = 20
     CartModule,
     WishlistModule,
     OrderModule,
+    QaModule,
   ],
   controllers: [],
   providers: [
