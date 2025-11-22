@@ -15,6 +15,7 @@ import {
   ListEnrolledCourseQueryType,
   ListEnrolledCourseResType,
   EnrolledCourseItemType,
+  CourseStudyResType,
 } from './course.model'
 import { ID_SELECT } from 'src/shared/constants/auth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
@@ -225,7 +226,6 @@ export class CourseRepository {
     const category = course.category
     const creator = course.createdBy
 
-    
     return {
       id: course.id,
       title: course.title,
@@ -526,7 +526,7 @@ export class CourseRepository {
     const [courses, total] = await this.prismaService.$transaction([
       this.prismaService.course.findMany({
         where,
-        select: COURSE_DETAIL_SELECT, 
+        select: COURSE_DETAIL_SELECT,
         orderBy: { createdAt: 'desc' },
         skip: query.skip,
         take: query.take,
@@ -634,5 +634,57 @@ export class CourseRepository {
       skip,
       take,
     }
+  }
+
+  /**
+   * Retrieves a single enrolled course for study view.
+   * - Same shape as one item in enrolled course list.
+   * - Ensures the user is enrolled in the course.
+   */
+  async getCourseStudyInfo(userId: number, courseId: number): Promise<CourseStudyResType> {
+    await this.validation.validateUserStatus(userId)
+
+    const enrollment = await this.prismaService.enrollment.findFirst({
+      where: {
+        userId,
+        courseId,
+        isDelete: false,
+        course: {
+          isDelete: false,
+        },
+      },
+      include: {
+        course: {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            thumbnail: true,
+            category: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            createdBy: {
+              select: {
+                id: true,
+                fullname: true,
+                avatar: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!enrollment || !enrollment.course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
+
+    // use logic total lesson
+    const totalLessonsMap = await this.getTotalLessonsMapByCourse([courseId])
+
+    return this.mapEnrollmentToEnrolledItem(enrollment, totalLessonsMap)
   }
 }

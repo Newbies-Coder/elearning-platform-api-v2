@@ -530,6 +530,7 @@ export const RESPONSE_MESSAGES = {
     },
   },
   COURSE: {
+    
     ENROLLED: {
       statusCode: HttpStatusCode.OK,
         message: 'Enrolled course list retrieved successfully',

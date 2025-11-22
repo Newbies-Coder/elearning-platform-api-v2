@@ -1,5 +1,5 @@
 import { createZodDto } from 'nestjs-zod'
-import { CreateCourseSchema, CreateCourseResSchema, UpdateCourseSchema, UpdateCourseResSchema, GetCourseResSchema, ListCourseQuerySchema, ListCourseResSchema, UpdateCourseStatusSchema, UpdateCourseStatusResSchema, CourseBuilderResSchema, ListEnrolledCourseResSchema, ListEnrolledCourseQuerySchema } from '../course.model'
+import { CreateCourseSchema, CreateCourseResSchema, UpdateCourseSchema, UpdateCourseResSchema, GetCourseResSchema, ListCourseQuerySchema, ListCourseResSchema, UpdateCourseStatusSchema, UpdateCourseStatusResSchema, CourseBuilderResSchema, ListEnrolledCourseResSchema, ListEnrolledCourseQuerySchema, CourseStudyResSchema } from '../course.model'
 
 export class CreateCourseDTO extends createZodDto(CreateCourseSchema) {}
 export class CreateCourseResDTO extends createZodDto(CreateCourseResSchema) {}
@@ -14,3 +14,5 @@ export class CourseBuilderResDTO extends createZodDto(CourseBuilderResSchema) {}
 // CLIENT: enrolled course list
 export class ListEnrolledCourseQueryDTO extends createZodDto(ListEnrolledCourseQuerySchema) {}
 export class ListEnrolledCourseResDTO extends createZodDto(ListEnrolledCourseResSchema) {}
+export class CourseStudyResDTO extends createZodDto(CourseStudyResSchema) {}
+

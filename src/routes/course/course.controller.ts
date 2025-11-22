@@ -7,6 +7,7 @@ import {
   CourseBuilderResDTO,
   CreateCourseDTO,
   CreateCourseResDTO,
+  CourseStudyResDTO,
   GetCourseResDTO,
   ListCourseQueryDTO,
   ListCourseResDTO,
@@ -200,6 +201,26 @@ export class CourseController {
   listEnrolledCourses(@ActiveUser('userId') userId: number, @Query() query: ListEnrolledCourseQueryDTO) {
     return this.courseService.listEnrolledCourses(userId, query)
   }
+    /**
+   * Get study info for an enrolled course (client).
+   *
+   * - Requires authentication.
+   * - Response shape is identical to one item in /course/enrolled.
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Get(':id/study')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Get enrolled course detail (client)',
+    description: 'Get detail of a course the current user has enrolled in.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
+  @ZodSerializerDto(CourseStudyResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.DETAIL, CourseStudyResDTO)
+  getEnrolledCourseDetail(@Param('id', ParseIntPipe) id: number, @ActiveUser('userId') userId: number) {
+    return this.courseService.getCourseStudyInfo(userId, id)
+  }
+
   /**
    * API endpoint to fetch detailed information of a specific course.
    *
@@ -313,5 +334,4 @@ export class CourseController {
   ) {
     return this.courseService.updateCourseStatus(userId, id, body)
   }
-  
 }
