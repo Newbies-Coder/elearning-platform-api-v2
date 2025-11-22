@@ -11,6 +11,8 @@ import {
   CourseBuilderResType,
   UpdateCourseStatusType,
   UpdateCourseStatusResType,
+  ListEnrolledCourseQueryType,
+  ListEnrolledCourseResType,
 } from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MESSAGES } from 'src/shared/constants/succes-message.constant'
@@ -186,5 +188,20 @@ export class CourseService {
    */
   async getPublicCourseDetail(courseId: number): Promise<GetCourseResType> {
     return this.courseRepository.getPublicCourseDetail(courseId)
+  }
+  /**
+   * Retrieves a paginated list of courses the user is enrolled in (client view).
+   *
+   * - Based on Enrollment records for the current user.
+   * - Includes courses regardless of their status (e.g., blacklisted),
+   *   as long as the course itself is not soft-deleted.
+   * - Returns course metadata and enrollment progress information.
+   *
+   * @param userId - ID of the authenticated user
+   * @param query - Pagination parameters (skip, take)
+   * @returns A paginated list of enrolled courses with progress metadata
+   */
+  async listEnrolledCourses(userId: number, query: ListEnrolledCourseQueryType): Promise<ListEnrolledCourseResType> {
+    return this.courseRepository.listEnrolledCourses(userId, query)
   }
 }
