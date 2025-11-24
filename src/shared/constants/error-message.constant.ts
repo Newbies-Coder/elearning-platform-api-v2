@@ -26,6 +26,7 @@ export const ERROR_MESSAGE = {
     CATEGORY_NOT_FOUND: 'Selected category does not exist.',
     HASHTAGS_INVALID: 'Some selected hashtags do not exist.',
     NOT_FOUND_OR_FORBIDDEN: 'Course not found or you do not have permission to access it.',
+    NOT_ENROLLED: 'You are not enrolled in this course',
   },
   VALIDATION: {
     FULLNAME_REQUIRED: 'Full name is required',

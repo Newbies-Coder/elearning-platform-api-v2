@@ -44,6 +44,31 @@ export const ListModulesResSchema = PaginationResBaseSchema.extend({
 
 export const ListModulesQuerySchema = PaginationQuerySchema
 
+/**
+ * CLIENT: Module list for study page.
+ * Used when the learner is inside a course and needs to see modules
+ * with basic info and progress (lessonCount, completedLessonCount).
+ */
+export const ModuleStudyItemSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  description: z.string().nullable(),
+  chapterOrder: z.number().int(),
+  lessonCount: z.number().int().nonnegative().describe('Total lessons in this module'),
+  completedLessonCount: z
+    .number()
+    .int()
+    .nonnegative()
+    .describe('Number of completed lessons in this module for current user'),
+})
+
+// Query for listing modules in study context (still using generic pagination)
+export const ListModuleStudyQuerySchema = PaginationQuerySchema
+
+// Response for listing modules in study context
+export const ListModuleStudyResSchema = PaginationResBaseSchema.extend({
+  items: z.array(ModuleStudyItemSchema),
+})
 
 export type CreateModuleType = z.infer<typeof CreateModuleSchema>
 export type CreateModuleResType = z.infer<typeof CreateModuleResSchema>
@@ -51,3 +76,7 @@ export type UpdateModuleType = z.infer<typeof UpdateModuleSchema>
 export type UpdateModuleResType = z.infer<typeof UpdateModuleResSchema>
 export type ModuleResType = z.infer<typeof CreateModuleResSchema>
 export type ListModulesResType = z.infer<typeof ListModulesResSchema>
+
+export type ModuleStudyItemType = z.infer<typeof ModuleStudyItemSchema>
+export type ListModuleStudyQueryType = z.infer<typeof ListModuleStudyQuerySchema>
+export type ListModuleStudyResType = z.infer<typeof ListModuleStudyResSchema>

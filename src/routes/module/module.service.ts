@@ -6,6 +6,8 @@ import {
   UpdateModuleType,
   ModuleResType,
   ListModulesResType,
+  ListModuleStudyQueryType,
+  ListModuleStudyResType,
 } from './module.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 
@@ -81,5 +83,26 @@ export class ModuleService {
     query: PaginationQueryType,
   ): Promise<ListModulesResType> {
     return this.repo.listModules(userId, courseId, query)
+  }
+
+  /**
+   * CLIENT: Retrieves modules for study view inside a course.
+   *
+   * - Requires the user to be active and enrolled in the course.
+   * - Returns modules with progress info:
+   *   - lessonCount
+   *   - completedLessonCount
+   *
+   * @param userId - ID of the authenticated learner
+   * @param courseId - ID of the course being studied
+   * @param query - Pagination query (skip, take)
+   * @returns A paginated list of modules for study with progress stats
+   */
+  async listModulesForStudy(
+    userId: number,
+    courseId: number,
+    query: ListModuleStudyQueryType,
+  ): Promise<ListModuleStudyResType> {
+    return this.repo.listModulesForStudy(userId, courseId, query)
   }
 }
