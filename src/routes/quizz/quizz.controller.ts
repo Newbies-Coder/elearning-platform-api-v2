@@ -52,6 +52,7 @@ export class QuizzController {
    * @returns The created quiz, typed as `CreateQuizResDTO`
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create quiz',

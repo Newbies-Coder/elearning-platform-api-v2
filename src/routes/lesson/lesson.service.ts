@@ -7,6 +7,8 @@ import {
   LessonResType,
   ListLessonsResType,
   AddVideoLinkType,
+  ListLessonsStudyResType,
+  LessonStudyDetailType,
 } from './lesson.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 import { CloudinaryService } from 'src/shared/services/cloudinary.service'
@@ -87,7 +89,7 @@ export class LessonService {
     return this.repo.listLessons(userId, moduleId, query)
   }
 
-    /**
+  /**
    * Add or update the video link for a lesson.
    *
    * - Delegates to `LessonRepository.updateLesson`.
@@ -101,7 +103,7 @@ export class LessonService {
     return this.repo.updateLesson(userId, lessonId, payload)
   }
 
-    /**
+  /**
    * Update the PDF document URL of a lesson.
    *
    * - Delegates to `LessonRepository.updateLesson`.
@@ -117,5 +119,34 @@ export class LessonService {
       message: 'Lesson PDF updated successfully',
       documentUrl: updated.documentUrl,
     }
+  }
+
+  /**
+   * List lessons for client study view.
+   *
+   * - Ensures the user is enrolled in the parent course of the module.
+   * - Returns lessons plus `isCompleted` flag for each item.
+   *
+   * @param userId - ID of the authenticated learner
+   * @param moduleId - ID of the module to fetch lessons from
+   * @param query - Pagination parameters (`skip`, `take`)
+   * @returns Paginated study list with completion info
+   */
+  listLessonsForStudy(userId: number, moduleId: number, query: PaginationQueryType): Promise<ListLessonsStudyResType> {
+    return this.repo.listLessonsForStudy(userId, moduleId, query)
+  }
+
+  /**
+   * Get detailed lesson info for the study page.
+   *
+   * - Ensures the user is enrolled in the course that owns this lesson.
+   * - Returns lesson data, completion status and basic course/module context.
+   *
+   * @param userId - ID of the authenticated learner
+   * @param lessonId - ID of the lesson to fetch
+   * @returns Lesson study detail payload
+   */
+  getLessonDetailForStudy(userId: number, lessonId: number): Promise<LessonStudyDetailType> {
+    return this.repo.getLessonDetailForStudy(userId, lessonId)
   }
 }

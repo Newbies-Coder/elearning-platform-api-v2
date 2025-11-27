@@ -12,6 +12,10 @@ import {
   ListCourseQueryType,
   ListCourseResType,
   CourseBuilderResType,
+  ListEnrolledCourseQueryType,
+  ListEnrolledCourseResType,
+  EnrolledCourseItemType,
+  CourseStudyResType,
 } from './course.model'
 import { ID_SELECT } from 'src/shared/constants/auth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
@@ -127,6 +131,127 @@ export class CourseRepository {
 
     const foundIds = new Set(found.map((h) => h.id))
     return hashtagIds.filter((id) => !foundIds.has(id))
+  }
+
+  /**
+   * Builds the base where clause for enrolled courses of a given user.
+   * Does not filter by course status so that blacklisted or non-approved courses
+   * still appear if the user has already purchased them.
+   *
+   * @param userId - ID of the authenticated user
+   */
+  private buildEnrolledCoursesWhere(userId: number): Prisma.EnrollmentWhereInput {
+    return {
+      userId,
+      isDelete: false,
+      course: {
+        isDelete: false,
+      },
+    }
+  }
+
+  /**
+   * Computes the total number of lessons per course for a given list of course IDs.
+   *
+   * @param courseIds - Array of course IDs
+   * @returns A map of courseId -> totalLessons
+   */
+  private async getTotalLessonsMapByCourse(courseIds: number[]): Promise<Map<number, number>> {
+    if (!courseIds.length) {
+      return new Map<number, number>()
+    }
+
+    const lessonRows = await this.prismaService.lesson.findMany({
+      where: {
+        isDelete: false,
+        module: {
+          courseId: { in: courseIds },
+          isDelete: false,
+        },
+      },
+      select: {
+        module: {
+          select: {
+            courseId: true,
+          },
+        },
+      },
+    })
+
+    const totalLessonsMap = new Map<number, number>()
+    for (const row of lessonRows) {
+      const courseId = row.module.courseId
+      totalLessonsMap.set(courseId, (totalLessonsMap.get(courseId) ?? 0) + 1)
+    }
+
+    return totalLessonsMap
+  }
+
+  /**
+   * Maps an Enrollment record (with related Course, Category, and createdBy user)
+   * to the EnrolledCourseItemType shape expected by the response schema.
+   *
+   * @param enrollment - The enrollment record including related course data
+   * @param totalLessonsMap - Map of courseId -> totalLessons
+   */
+  private mapEnrollmentToEnrolledItem(
+    enrollment: Prisma.EnrollmentGetPayload<{
+      include: {
+        course: {
+          select: {
+            id: true
+            title: true
+            description: true
+            thumbnail: true
+            category: {
+              select: {
+                id: true
+                name: true
+              }
+            }
+            createdBy: {
+              select: {
+                id: true
+                fullname: true
+                avatar: true
+              }
+            }
+          }
+        }
+      }
+    }>,
+    totalLessonsMap: Map<number, number>,
+  ): EnrolledCourseItemType {
+    const course = enrollment.course
+    const category = course.category
+    const creator = course.createdBy
+
+    return {
+      id: course.id,
+      title: course.title,
+      description: course.description,
+      thumbnail: course.thumbnail,
+      category: category
+        ? {
+            id: category.id,
+            name: category.name,
+          }
+        : null,
+      teacher: creator
+        ? {
+            id: creator.id,
+            name: creator.fullname, // adjust if your User model uses a different field for display name
+            avatar: creator.avatar,
+          }
+        : null,
+      enrollment: {
+        status: enrollment.status,
+        progress: enrollment.progress,
+        completedLessonCount: enrollment.completedLessonCount,
+        totalLessons: totalLessonsMap.get(course.id) ?? 0,
+        enrolledAt: enrollment.enrolledAt,
+      },
+    }
   }
 
   /**
@@ -401,7 +526,7 @@ export class CourseRepository {
     const [courses, total] = await this.prismaService.$transaction([
       this.prismaService.course.findMany({
         where,
-        select: COURSE_DETAIL_SELECT, 
+        select: COURSE_DETAIL_SELECT,
         orderBy: { createdAt: 'desc' },
         skip: query.skip,
         take: query.take,
@@ -435,5 +560,131 @@ export class CourseRepository {
     }
 
     return formatCourse(course)
+  }
+
+  /**
+   * Retrieves a paginated list of courses the user is enrolled in.
+   *
+   * - Based on Enrollment records for the current user.
+   * - Includes courses regardless of their status (e.g., blacklisted),
+   *   as long as the course is not soft-deleted.
+   * - Returns course metadata (title, description, thumbnail, category, teacher)
+   *   and enrollment progress information (status, progress, completedLessonCount, totalLessons, enrolledAt).
+   *
+   * @param userId - ID of the authenticated user
+   * @param query - Pagination parameters (skip, take)
+   * @returns Paginated list of enrolled courses with progress metadata
+   */
+  async listEnrolledCourses(userId: number, query: ListEnrolledCourseQueryType): Promise<ListEnrolledCourseResType> {
+    await this.validation.validateUserStatus(userId)
+
+    const { skip, take } = query
+    const where = this.buildEnrolledCoursesWhere(userId)
+
+    const [enrollments, total] = await this.prismaService.$transaction([
+      this.prismaService.enrollment.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+        include: {
+          course: {
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              thumbnail: true,
+              category: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              createdBy: {
+                select: {
+                  id: true,
+                  fullname: true,
+                  avatar: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.prismaService.enrollment.count({ where }),
+    ])
+
+    if (!enrollments.length) {
+      return {
+        items: [],
+        total,
+        skip,
+        take,
+      }
+    }
+
+    const courseIds = enrollments.map((e) => e.courseId)
+    const totalLessonsMap = await this.getTotalLessonsMapByCourse(courseIds)
+
+    const items = enrollments.map((enrollment) => this.mapEnrollmentToEnrolledItem(enrollment, totalLessonsMap))
+
+    return {
+      items,
+      total,
+      skip,
+      take,
+    }
+  }
+
+  /**
+   * Retrieves a single enrolled course for study view.
+   * - Same shape as one item in enrolled course list.
+   * - Ensures the user is enrolled in the course.
+   */
+  async getCourseStudyInfo(userId: number, courseId: number): Promise<CourseStudyResType> {
+    await this.validation.validateUserStatus(userId)
+
+    const enrollment = await this.prismaService.enrollment.findFirst({
+      where: {
+        userId,
+        courseId,
+        isDelete: false,
+        course: {
+          isDelete: false,
+        },
+      },
+      include: {
+        course: {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            thumbnail: true,
+            category: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            createdBy: {
+              select: {
+                id: true,
+                fullname: true,
+                avatar: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!enrollment || !enrollment.course) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
+    }
+
+    // use logic total lesson
+    const totalLessonsMap = await this.getTotalLessonsMapByCourse([courseId])
+
+    return this.mapEnrollmentToEnrolledItem(enrollment, totalLessonsMap)
   }
 }

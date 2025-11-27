@@ -9,7 +9,10 @@ import {
   CreateModuleResType,
   CreateModuleType,
   ListModulesResType,
+  ListModuleStudyQueryType,
+  ListModuleStudyResType,
   ModuleResType,
+  ModuleStudyItemType,
   UpdateModuleType,
 } from './module.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
@@ -18,6 +21,11 @@ import {
   DuplicateTitlesException,
   ModuleNotFoundOrForbiddenException,
 } from 'src/shared/constants/module-error.constant'
+import {
+  buildCompletedLessonCountMapByModules,
+  buildLessonCountMapByModules,
+  mapModuleToStudyItem,
+} from 'src/shared/helper/module.helper'
 
 @Injectable()
 export class ModuleRepository {
@@ -72,6 +80,31 @@ export class ModuleRepository {
       select: { chapterOrder: true },
     })
     return (last?.chapterOrder ?? 0) + 1
+  }
+
+  /**
+   * Ensures the user is **actively enrolled** in the course.
+   * Used for STUDY pages (user must own the course, not necessarily create it).
+   *
+   * @param userId - current user ID
+   * @param courseId - course to check
+   * @throws BadRequestException if user is not enrolled
+   */
+  private async ensureUserEnrolledInCourse(userId: number, courseId: number): Promise<void> {
+    await this.validation.validateUserStatus(userId)
+
+    const enroll = await this.prisma.enrollment.findFirst({
+      where: {
+        userId,
+        courseId,
+        isDelete: false,
+      },
+      select: { id: true },
+    })
+
+    if (!enroll) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_ENROLLED)
+    }
   }
 
   /**
@@ -214,5 +247,65 @@ export class ModuleRepository {
     ])
 
     return { items: modules, total, skip: query.skip, take: query.take }
+  }
+
+  /**
+   * CLIENT: Lists modules for a course in study context.
+   *
+   * - Requires the user to be active and enrolled in the course.
+   * - Does NOT require course ownership (this is for learners).
+   * - Includes lessonCount and completedLessonCount per module for the given user.
+   */
+  async listModulesForStudy(
+    userId: number,
+    courseId: number,
+    query: ListModuleStudyQueryType,
+  ): Promise<ListModuleStudyResType> {
+    await this.ensureUserEnrolledInCourse(userId, courseId)
+
+    const where: Prisma.ModuleWhereInput = {
+      courseId,
+      isDelete: false,
+    }
+
+    const [modules, total] = await this.prisma.$transaction([
+      this.prisma.module.findMany({
+        where,
+        orderBy: { chapterOrder: 'asc' },
+        skip: query.skip,
+        take: query.take,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          chapterOrder: true,
+        },
+      }),
+      this.prisma.module.count({ where }),
+    ])
+
+    const moduleIds = modules.map((m) => m.id)
+    if (!moduleIds.length) {
+      return {
+        items: [],
+        total,
+        skip: query.skip,
+        take: query.take,
+      }
+    }
+
+    const [lessonCountMap, completedCountMap] = await Promise.all([
+      buildLessonCountMapByModules(this.prisma, moduleIds),
+      buildCompletedLessonCountMapByModules(this.prisma, userId, moduleIds),
+    ])
+
+    const items: ModuleStudyItemType[] = modules.map((m) => mapModuleToStudyItem(m, lessonCountMap, completedCountMap))
+
+    return {
+      items,
+      total,
+      skip: query.skip,
+      take: query.take,
+    }
   }
 }

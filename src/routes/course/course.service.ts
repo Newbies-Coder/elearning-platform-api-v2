@@ -11,6 +11,9 @@ import {
   CourseBuilderResType,
   UpdateCourseStatusType,
   UpdateCourseStatusResType,
+  ListEnrolledCourseQueryType,
+  ListEnrolledCourseResType,
+  CourseStudyResType,
 } from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MESSAGES } from 'src/shared/constants/succes-message.constant'
@@ -98,7 +101,7 @@ export class CourseService {
     return { message: MESSAGES.COURSE.RESTORED }
   }
 
-   /**
+  /**
    * Retrieves detailed information for a specific course.
    *
    * @param userId - ID of the authenticated user
@@ -111,7 +114,7 @@ export class CourseService {
     return this.courseRepository.getCourseDetail(userId, courseId)
   }
 
-   /**
+  /**
    * Retrieves a paginated list of courses owned by the user.
    *
    * @param userId - ID of the authenticated user
@@ -122,7 +125,7 @@ export class CourseService {
     return this.courseRepository.listCourses(userId, query)
   }
 
-    /**
+  /**
    * Retrieves course metadata for builder view.
    * - Does not return full modules or lessons
    * - Includes moduleCount and lessonCount only
@@ -137,7 +140,7 @@ export class CourseService {
     return this.courseRepository.getCourseBuilder(userId, courseId)
   }
 
-    /**
+  /**
    * Updates the status of a course owned by ADMIN.
    * - Typically used by admin to override status
    * - Seller should use `publishCourse` instead
@@ -186,5 +189,28 @@ export class CourseService {
    */
   async getPublicCourseDetail(courseId: number): Promise<GetCourseResType> {
     return this.courseRepository.getPublicCourseDetail(courseId)
+  }
+  /**
+   * Retrieves a paginated list of courses the user is enrolled in (client view).
+   *
+   * - Based on Enrollment records for the current user.
+   * - Includes courses regardless of their status (e.g., blacklisted),
+   *   as long as the course itself is not soft-deleted.
+   * - Returns course metadata and enrollment progress information.
+   *
+   * @param userId - ID of the authenticated user
+   * @param query - Pagination parameters (skip, take)
+   * @returns A paginated list of enrolled courses with progress metadata
+   */
+  async listEnrolledCourses(userId: number, query: ListEnrolledCourseQueryType): Promise<ListEnrolledCourseResType> {
+    return this.courseRepository.listEnrolledCourses(userId, query)
+  }
+
+  /**
+   * Get study info for a single enrolled course.
+   * Response shape is the same as one item in /course/enrolled.
+   */
+  getCourseStudyInfo(userId: number, courseId: number): Promise<CourseStudyResType> {
+    return this.courseRepository.getCourseStudyInfo(userId, courseId)
   }
 }
