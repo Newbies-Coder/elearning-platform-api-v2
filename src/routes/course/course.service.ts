@@ -14,6 +14,7 @@ import {
   ListEnrolledCourseQueryType,
   ListEnrolledCourseResType,
   CourseStudyResType,
+  PublicCourseDetailType,
 } from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MESSAGES } from 'src/shared/constants/succes-message.constant'
@@ -187,7 +188,7 @@ export class CourseService {
    *
    * @throws BadRequestException - If the course is not found or not approved
    */
-  async getPublicCourseDetail(courseId: number): Promise<GetCourseResType> {
+  async getPublicCourseDetail(courseId: number): Promise<PublicCourseDetailType> {
     return this.courseRepository.getPublicCourseDetail(courseId)
   }
   /**

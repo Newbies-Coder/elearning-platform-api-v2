@@ -168,6 +168,13 @@ export const EnrolledCourseItemSchema = z.object({
   enrollment: EnrollmentProgressSchema,
 })
 
+export const PublicCourseDetailSchema = GetCourseResSchema.omit({
+  categoryId: true,
+}).extend({
+  category: EnrolledCourseCategorySchema.nullable(),
+  teacher: EnrolledCourseTeacherSchema.nullable(),
+})
+
 // Query pagination for list enrolled course
 export const ListEnrolledCourseQuerySchema = PaginationQuerySchema
 
@@ -196,3 +203,4 @@ export type EnrolledCourseItemType = z.infer<typeof EnrolledCourseItemSchema>
 export type ListEnrolledCourseQueryType = z.infer<typeof ListEnrolledCourseQuerySchema>
 export type ListEnrolledCourseResType = z.infer<typeof ListEnrolledCourseResSchema>
 export type CourseStudyResType = z.infer<typeof CourseStudyResSchema>
+export type PublicCourseDetailType = z.infer<typeof PublicCourseDetailSchema>
