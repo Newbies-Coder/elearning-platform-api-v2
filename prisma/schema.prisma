@@ -356,6 +356,7 @@ model Course {
   isPreorder         Boolean           @default(false)
   isDelete           Boolean           @default(false)
   thumbnail          String?
+  videoUrl           String?
   status             CourseStatus      @default(Pending)
   hashtagCount       Int               @default(0)
   hasPreview         Boolean           @default(false)

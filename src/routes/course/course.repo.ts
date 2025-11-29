@@ -197,6 +197,7 @@ export class CourseRepository {
     title: string
     description: string | null
     thumbnail: string | null
+    videoUrl: string | null
     price: any
     isFree: boolean
     isFeatured: boolean
@@ -214,6 +215,7 @@ export class CourseRepository {
       title: course.title,
       description: course.description,
       thumbnail: course.thumbnail,
+      videoUrl: course.videoUrl,
       category: course.category
         ? {
             id: course.category.id,

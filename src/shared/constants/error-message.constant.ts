@@ -52,6 +52,7 @@ export const ERROR_MESSAGE = {
       TITLE_MAX: 'Course title must not exceed 255 characters',
       DESCRIPTION_INVALID: 'Description must be a string',
       THUMBNAIL_INVALID: 'Thumbnail must be a valid URL',
+      VIDEO_URL_INVALID: 'Video url must be a valid URL',
       CATEGORY_ID_INVALID: 'Category ID must be a valid integer',
       PRICE_INVALID: 'Price must be a number',
       PRICE_NONNEGATIVE: 'Price must be a non-negative number',

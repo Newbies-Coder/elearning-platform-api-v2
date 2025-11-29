@@ -34,6 +34,11 @@ export const CreateCourseSchema = z
       .url({ message: COURSE_ERR.THUMBNAIL_INVALID })
       .optional(),
 
+    videoUrl: z
+      .string({ invalid_type_error: COURSE_ERR.VIDEO_URL_INVALID })
+      .url({ message: COURSE_ERR.VIDEO_URL_INVALID })
+      .optional(),
+
     categoryId: z
       .number({ invalid_type_error: COURSE_ERR.CATEGORY_ID_INVALID })
       .int({ message: COURSE_ERR.CATEGORY_ID_INVALID })
@@ -80,6 +85,7 @@ export const GetCourseResSchema = BaseIdSchema.extend({
   title: z.string().min(1).describe('Course title'),
   description: z.string().nullable().optional().describe('Optional course description'),
   thumbnail: z.string().url().nullable().optional().describe('Optional thumbnail URL'),
+  videoUrl: z.string().url().nullable().optional().describe('Optional course video URL'),
   categoryId: z.number().int().positive().nullable().optional().describe('Optional category ID'),
   price: z.number().min(0).describe('Course price (must be non-negative)'),
   isFree: z.boolean().describe('Is the course free?'),
