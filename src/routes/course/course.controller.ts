@@ -18,6 +18,7 @@ import {
   UpdateCourseStatusDTO,
   UpdateCourseStatusResDTO,
   PublicCourseDetailResDTO,
+  PublicCourseListResDTO,
 } from './dto/course.dto'
 import { CreateCourseResType, UpdateCourseResType } from './course.model'
 import { RequireAdminRole, RequireSellerRole } from 'src/shared/decorator/role.decorator'
@@ -149,7 +150,7 @@ export class CourseController {
     summary: 'Public list courses',
     description: 'List approved courses with pagination and optional category filter. No auth required.',
   })
-  @ZodSerializerDto(ListCourseResDTO)
+  @ZodSerializerDto(PublicCourseListResDTO)
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.LIST_PUBLIC, ListCourseResDTO)
   listPublic(@Query() query: ListCourseQueryDTO) {
     return this.courseService.listPublicCourses(query)

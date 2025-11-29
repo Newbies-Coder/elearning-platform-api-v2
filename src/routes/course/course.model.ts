@@ -182,6 +182,9 @@ export const ListEnrolledCourseQuerySchema = PaginationQuerySchema
 export const ListEnrolledCourseResSchema = PaginationResBaseSchema.extend({
   items: z.array(EnrolledCourseItemSchema),
 })
+export const PublicCourseListResSchema = PaginationResBaseSchema.extend({
+  items: z.array(PublicCourseDetailSchema),
+})
 export const CourseStudyResSchema = EnrolledCourseItemSchema
 // ==== Types ====
 export type CreateCourseType = z.infer<typeof CreateCourseSchema>
@@ -204,3 +207,4 @@ export type ListEnrolledCourseQueryType = z.infer<typeof ListEnrolledCourseQuery
 export type ListEnrolledCourseResType = z.infer<typeof ListEnrolledCourseResSchema>
 export type CourseStudyResType = z.infer<typeof CourseStudyResSchema>
 export type PublicCourseDetailType = z.infer<typeof PublicCourseDetailSchema>
+export type PublicCourseListResType = z.infer<typeof PublicCourseListResSchema>

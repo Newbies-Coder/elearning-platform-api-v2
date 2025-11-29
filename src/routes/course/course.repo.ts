@@ -569,17 +569,22 @@ export class CourseRepository {
    * - Supports pagination and categoryId filter (optional)
    * - Reuses existing ListCourseResType
    */
-  async listPublicCourses(query: ListCourseQueryType): Promise<ListCourseResType> {
+  async listPublicCourses(query: ListCourseQueryType): Promise<{
+    items: PublicCourseDetailType[]
+    total: number
+    skip: number
+    take: number
+  }> {
     const where: Prisma.CourseWhereInput = {
       isDelete: false,
-      status: CourseStatus.Approved, // force Approved for public
+      status: CourseStatus.Approved,
       ...(query.categoryId && { categoryId: query.categoryId }),
     }
 
     const [courses, total] = await this.prismaService.$transaction([
       this.prismaService.course.findMany({
         where,
-        select: COURSE_DETAIL_SELECT,
+        select: COURSE_PUBLIC_DETAIL_SELECT,
         orderBy: { createdAt: 'desc' },
         skip: query.skip,
         take: query.take,
@@ -588,7 +593,7 @@ export class CourseRepository {
     ])
 
     return {
-      items: courses.map(formatCourse),
+      items: courses.map((course) => this.mapPublicCourseDetail(course)),
       total,
       skip: query.skip,
       take: query.take,
