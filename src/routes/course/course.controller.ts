@@ -17,6 +17,8 @@ import {
   UpdateCourseResDTO,
   UpdateCourseStatusDTO,
   UpdateCourseStatusResDTO,
+  PublicCourseDetailResDTO,
+  PublicCourseListResDTO,
 } from './dto/course.dto'
 import { CreateCourseResType, UpdateCourseResType } from './course.model'
 import { RequireAdminRole, RequireSellerRole } from 'src/shared/decorator/role.decorator'
@@ -148,7 +150,7 @@ export class CourseController {
     summary: 'Public list courses',
     description: 'List approved courses with pagination and optional category filter. No auth required.',
   })
-  @ZodSerializerDto(ListCourseResDTO)
+  @ZodSerializerDto(PublicCourseListResDTO)
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.LIST_PUBLIC, ListCourseResDTO)
   listPublic(@Query() query: ListCourseQueryDTO) {
     return this.courseService.listPublicCourses(query)
@@ -171,8 +173,8 @@ export class CourseController {
     description: 'Fetch full details of an approved course for public clients. No auth required.',
   })
   @ApiParam({ name: 'id', type: Number, description: 'Course ID' })
-  @ZodSerializerDto(GetCourseResDTO)
-  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.DETAIL, GetCourseResDTO)
+  @ZodSerializerDto(PublicCourseDetailResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.DETAIL, PublicCourseDetailResDTO)
   getPublicCourseDetail(@Param('id', ParseIntPipe) id: number) {
     return this.courseService.getPublicCourseDetail(id)
   }

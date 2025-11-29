@@ -16,6 +16,7 @@ import {
   ListEnrolledCourseResType,
   EnrolledCourseItemType,
   CourseStudyResType,
+  PublicCourseDetailType,
 } from './course.model'
 import { ID_SELECT } from 'src/shared/constants/auth.constant'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
@@ -32,7 +33,7 @@ import {
 import { ValidationService } from 'src/shared/services/validation.service'
 import { CourseBasicInfo } from 'src/shared/@types/course.type'
 import { COURSE_BASIC_SELECT } from 'src/shared/constants/constants'
-import { COURSE_DETAIL_SELECT } from 'src/shared/constants/course-field.constant'
+import { COURSE_DETAIL_SELECT, COURSE_PUBLIC_DETAIL_SELECT } from 'src/shared/constants/course-field.constant'
 import { toNumber } from 'src/shared/utils/decimal.util'
 import { CourseNotFoundOrForbiddenException } from 'src/shared/constants/course-error.constant'
 const idSelect = { id: true }
@@ -185,6 +186,60 @@ export class CourseRepository {
     }
 
     return totalLessonsMap
+  }
+
+  /**
+   * Maps an Course detail record (with related Course, Category, and createdBy user)
+   * to the CourseItemType shape expected by the response schema.
+   */
+  private mapPublicCourseDetail(course: {
+    id: number
+    title: string
+    description: string | null
+    thumbnail: string | null
+    videoUrl: string | null
+    price: any
+    isFree: boolean
+    isFeatured: boolean
+    isPreorder: boolean
+    hasPreview: boolean
+    previewDescription: string | null
+    status: CourseStatus
+    createdAt: Date
+    updatedAt: Date
+    category: { id: number; name: string } | null
+    createdBy: { id: number; fullname: string; avatar: string | null } | null
+  }): PublicCourseDetailType {
+    return {
+      id: course.id,
+      title: course.title,
+      description: course.description,
+      thumbnail: course.thumbnail,
+      videoUrl: course.videoUrl,
+      category: course.category
+        ? {
+            id: course.category.id,
+            name: course.category.name,
+          }
+        : null,
+      teacher: course.createdBy
+        ? {
+            id: course.createdBy.id,
+            name: course.createdBy.fullname,
+            avatar: course.createdBy.avatar,
+          }
+        : null,
+
+      price: toNumber(course.price),
+      isFree: course.isFree,
+      isFeatured: course.isFeatured,
+      isPreorder: course.isPreorder,
+      hasPreview: course.hasPreview,
+      previewDescription: course.previewDescription,
+      status: course.status,
+      createdAt: course.createdAt,
+      updatedAt: course.updatedAt,
+    }
   }
 
   /**
@@ -516,17 +571,22 @@ export class CourseRepository {
    * - Supports pagination and categoryId filter (optional)
    * - Reuses existing ListCourseResType
    */
-  async listPublicCourses(query: ListCourseQueryType): Promise<ListCourseResType> {
+  async listPublicCourses(query: ListCourseQueryType): Promise<{
+    items: PublicCourseDetailType[]
+    total: number
+    skip: number
+    take: number
+  }> {
     const where: Prisma.CourseWhereInput = {
       isDelete: false,
-      status: CourseStatus.Approved, // force Approved for public
+      status: CourseStatus.Approved,
       ...(query.categoryId && { categoryId: query.categoryId }),
     }
 
     const [courses, total] = await this.prismaService.$transaction([
       this.prismaService.course.findMany({
         where,
-        select: COURSE_DETAIL_SELECT,
+        select: COURSE_PUBLIC_DETAIL_SELECT,
         orderBy: { createdAt: 'desc' },
         skip: query.skip,
         take: query.take,
@@ -535,7 +595,7 @@ export class CourseRepository {
     ])
 
     return {
-      items: courses.map(formatCourse),
+      items: courses.map((course) => this.mapPublicCourseDetail(course)),
       total,
       skip: query.skip,
       take: query.take,
@@ -552,14 +612,21 @@ export class CourseRepository {
    *
    * @throws BadRequestException - If course not found or not approved
    */
-  async getPublicCourseDetail(courseId: number): Promise<GetCourseResType> {
-    const course = await getCoursePublicRaw(courseId)
+  async getPublicCourseDetail(courseId: number): Promise<PublicCourseDetailType> {
+    const course = await this.prismaService.course.findFirst({
+      where: {
+        id: courseId,
+        isDelete: false,
+        status: CourseStatus.Approved,
+      },
+      select: COURSE_PUBLIC_DETAIL_SELECT,
+    })
 
     if (!course) {
       throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_FOUND_OR_FORBIDDEN)
     }
 
-    return formatCourse(course)
+    return this.mapPublicCourseDetail(course)
   }
 
   /**

@@ -34,6 +34,11 @@ export const CreateCourseSchema = z
       .url({ message: COURSE_ERR.THUMBNAIL_INVALID })
       .optional(),
 
+    videoUrl: z
+      .string({ invalid_type_error: COURSE_ERR.VIDEO_URL_INVALID })
+      .url({ message: COURSE_ERR.VIDEO_URL_INVALID })
+      .optional(),
+
     categoryId: z
       .number({ invalid_type_error: COURSE_ERR.CATEGORY_ID_INVALID })
       .int({ message: COURSE_ERR.CATEGORY_ID_INVALID })
@@ -80,6 +85,7 @@ export const GetCourseResSchema = BaseIdSchema.extend({
   title: z.string().min(1).describe('Course title'),
   description: z.string().nullable().optional().describe('Optional course description'),
   thumbnail: z.string().url().nullable().optional().describe('Optional thumbnail URL'),
+  videoUrl: z.string().url().nullable().optional().describe('Optional course video URL'),
   categoryId: z.number().int().positive().nullable().optional().describe('Optional category ID'),
   price: z.number().min(0).describe('Course price (must be non-negative)'),
   isFree: z.boolean().describe('Is the course free?'),
@@ -168,12 +174,22 @@ export const EnrolledCourseItemSchema = z.object({
   enrollment: EnrollmentProgressSchema,
 })
 
+export const PublicCourseDetailSchema = GetCourseResSchema.omit({
+  categoryId: true,
+}).extend({
+  category: EnrolledCourseCategorySchema.nullable(),
+  teacher: EnrolledCourseTeacherSchema.nullable(),
+})
+
 // Query pagination for list enrolled course
 export const ListEnrolledCourseQuerySchema = PaginationQuerySchema
 
 // Response list enrolled course (pagination)
 export const ListEnrolledCourseResSchema = PaginationResBaseSchema.extend({
   items: z.array(EnrolledCourseItemSchema),
+})
+export const PublicCourseListResSchema = PaginationResBaseSchema.extend({
+  items: z.array(PublicCourseDetailSchema),
 })
 export const CourseStudyResSchema = EnrolledCourseItemSchema
 // ==== Types ====
@@ -196,3 +212,5 @@ export type EnrolledCourseItemType = z.infer<typeof EnrolledCourseItemSchema>
 export type ListEnrolledCourseQueryType = z.infer<typeof ListEnrolledCourseQuerySchema>
 export type ListEnrolledCourseResType = z.infer<typeof ListEnrolledCourseResSchema>
 export type CourseStudyResType = z.infer<typeof CourseStudyResSchema>
+export type PublicCourseDetailType = z.infer<typeof PublicCourseDetailSchema>
+export type PublicCourseListResType = z.infer<typeof PublicCourseListResSchema>
