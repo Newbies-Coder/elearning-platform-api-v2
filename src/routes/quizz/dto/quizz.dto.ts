@@ -32,6 +32,9 @@ import {
   QuizAttemptIdParamsSchema,
   SaveQuizAnswerInputSchema,
   QuizAttemptQuestionsResSchema,
+  QuizAttemptFullResSchema,
+  SubmitQuizAttemptInputSchema,
+  SubmitQuizAttemptResSchema,
 } from '../quiz.model'
 // Module-level path params schemas (no lessonId)
 import {
@@ -41,6 +44,7 @@ import {
   ModuleQuizQuestionPathParamsSchema,
   ModuleQuizOptionPathParamsSchema,
 } from '../quiz.model'
+
 export class CreateQuizDTO extends createZodDto(CreateQuizInputSchema) {}
 export class CreateQuizResDTO extends createZodDto(CreateQuizResponseSchema) {}
 export class UpdateQuizDTO extends createZodDto(UpdateQuizInputSchema) {}
@@ -70,7 +74,7 @@ export class ListQuizAnswerOptionResDTO extends createZodDto(ListQuizAnswerOptio
 
 export class QuizOptionPathParamsDTO extends createZodDto(QuizOptionPathParamsSchema) {}
 
-//  DTO: QUIZ ATTEMPT
+//  DTO: QUIZ ATTEMPT (shared / lesson-level)
 
 export class QuizAttemptResDTO extends createZodDto(QuizAttemptResponseSchema) {}
 export class ListQuizAttemptResDTO extends createZodDto(ListQuizAttemptResSchema) {}
@@ -79,12 +83,19 @@ export class QuizAttemptPathParamsDTO extends createZodDto(QuizAttemptPathParams
 export class QuizAttemptIdParamsDTO extends createZodDto(QuizAttemptIdParamsSchema) {}
 export class SaveQuizAnswerDTO extends createZodDto(SaveQuizAnswerInputSchema) {}
 export class QuizAttemptQuestionsResDTO extends createZodDto(QuizAttemptQuestionsResSchema) {}
+
 const QuizAttemptFullPathParamsSchema = QuizAttemptPathParamsSchema.merge(QuizAttemptIdParamsSchema) // add @Param('attemptId') attemptId: number
 
 /** Used for routes with :attemptId to maintain style: const ctx = { userId, ...params } */
 export class QuizAttemptFullPathParamsDTO extends createZodDto(QuizAttemptFullPathParamsSchema) {}
 
-// Module-level: `/courses/:courseId/builder/modules/:moduleId/quizzes`
+// NEW: full quiz for attempt (GET) & submit all answers (POST)
+
+export class QuizAttemptFullResDTO extends createZodDto(QuizAttemptFullResSchema) {}
+export class SubmitQuizAttemptDTO extends createZodDto(SubmitQuizAttemptInputSchema) {}
+export class SubmitQuizAttemptResDTO extends createZodDto(SubmitQuizAttemptResSchema) {}
+
+// Module-level: `/courses/:courseId/modules/:moduleId/quizzes`
 export class ModuleQuizPathParamsDTO extends createZodDto(ModuleQuizPathParamsSchema) {}
 
 // Module-level: adds `quizId` for single quiz routes
@@ -96,5 +107,5 @@ export class ModuleQuizQuestionPathParamsDTO extends createZodDto(ModuleQuizQues
 // Module-level: adds `optionId` for option routes
 export class ModuleQuizOptionPathParamsDTO extends createZodDto(ModuleQuizOptionPathParamsSchema) {}
 
-// Module-level: attempt path params `/.../quizzes/:quizId/attempts`
+// Module-level: attempt path params `/courses/:courseId/modules/:moduleId/quizzes/:quizId/attempt`
 export class ModuleQuizAttemptPathParamsDTO extends createZodDto(ModuleQuizAttemptPathParamsSchema) {}

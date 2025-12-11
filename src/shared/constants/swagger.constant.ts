@@ -230,6 +230,11 @@ export const RESPONSE_MESSAGES = {
     },
   },
   QUIZ: {
+    LIST: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Get List Quiz successfully',
+      description: 'The quiz was Get successfully',
+    },
     CREATED: {
       statusCode: HttpStatusCode.CREATED,
       message: 'Quiz created successfully',
@@ -530,11 +535,10 @@ export const RESPONSE_MESSAGES = {
     },
   },
   COURSE: {
-    
     ENROLLED: {
       statusCode: HttpStatusCode.OK,
-        message: 'Enrolled course list retrieved successfully',
-        description: 'The enrolled courses were fetched successfully.',
+      message: 'Enrolled course list retrieved successfully',
+      description: 'The enrolled courses were fetched successfully.',
     },
     CREATED: {
       statusCode: HttpStatusCode.CREATED,

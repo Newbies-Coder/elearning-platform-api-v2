@@ -14,9 +14,13 @@ import {
   ModuleResType,
   ModuleStudyItemType,
   UpdateModuleType,
+  ListModuleQuizQueryType,
+  ListModuleQuizResType,
+  ModuleQuizItemType,
+  ModuleQuizResultType,
 } from './module.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
-import { Prisma } from '@prisma/client'
+import { Prisma, QuizStatus } from '@prisma/client'
 import {
   DuplicateTitlesException,
   ModuleNotFoundOrForbiddenException,
@@ -306,6 +310,96 @@ export class ModuleRepository {
       total,
       skip: query.skip,
       take: query.take,
+    }
+  }
+  async listQuizzesForModuleStudy(
+    userId: number,
+    courseId: number,
+    moduleId: number,
+    query: ListModuleQuizQueryType,
+  ): Promise<ListModuleQuizResType> {
+    await this.ensureUserEnrolledInCourse(userId, courseId)
+
+    const module = await this.prisma.module.findFirst({
+      where: {
+        id: moduleId,
+        courseId,
+        isDelete: false,
+      },
+      select: { id: true },
+    })
+
+    if (!module) {
+      throw new BadRequestException(MODULE_MESSAGES.NOT_FOUND_OR_FORBIDDEN)
+    }
+
+    const where: Prisma.QuizzWhereInput = {
+      moduleId,
+      isDelete: false,
+      status: QuizStatus.Published,
+    }
+
+    const skip = query.skip ?? 0
+    const take = query.take ?? 10
+
+    const [quizzes, total] = await this.prisma.$transaction([
+      this.prisma.quizz.findMany({
+        where,
+        orderBy: { createdAt: 'asc' },
+        skip,
+        take,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          status: true,
+
+          
+          quizAttempts: {
+            where: { userId },
+            orderBy: { completedAt: 'desc' },
+            take: 1,
+            select: {
+              score: true, // Decimal
+              completedAt: true, // Date | null
+            },
+          },
+        },
+      }),
+      this.prisma.quizz.count({ where }),
+    ])
+
+    const items: ModuleQuizItemType[] = quizzes.map((q): ModuleQuizItemType => {
+      const lastAttempt = q.quizAttempts[0]
+
+      let quiz_result: ModuleQuizResultType | null = null
+
+      if (lastAttempt) {
+        // score: Decimal -> number
+        const decimalScore = lastAttempt.score as unknown as Prisma.Decimal
+        const scoreNumber =
+          typeof (decimalScore as any)?.toNumber === 'function' ? decimalScore.toNumber() : Number(decimalScore)
+
+        quiz_result = {
+          score: scoreNumber,
+          submitted_at: lastAttempt.completedAt ?? null,
+        }
+      }
+
+      return {
+        id: q.id,
+        title: q.title,
+        description: q.description,
+        status: q.status,
+        quiz_result,
+      }
+    })
+
+    return {
+      items,
+      total,
+      skip,
+      take,
     }
   }
 }

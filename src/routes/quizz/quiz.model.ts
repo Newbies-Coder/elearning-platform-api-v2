@@ -53,7 +53,7 @@ export const ModuleQuizAttemptPathParamsSchema = z.object({
   quizId: z.coerce.number().int().positive(),
 })
 
-//  module-level question/option (không có lessonId)
+//  module-level question/option (no lessonId)
 export const ModuleQuizQuestionPathParamsSchema = ModuleQuizIdPathParamsSchema.extend({
   questionId: z.coerce.number().int().positive(),
 })
@@ -96,7 +96,7 @@ export const CreateQuizQuestionInputSchema = z
       .string()
       .max(QUESTION_MAX_LENGTH, { message: `Explanation must be at most ${QUESTION_MAX_LENGTH} characters` })
       .optional()
-      .transform((val) => val ?? ''), // luôn trả về string
+      .transform((val) => val ?? ''), // always return string
   })
   .strict()
 
@@ -122,7 +122,7 @@ export const UpdateQuizQuestionInputSchema = z
       .string()
       .max(QUESTION_MAX_LENGTH, { message: `Explanation must be at most ${QUESTION_MAX_LENGTH} characters` })
       .optional()
-      .transform((val) => val ?? ''), // nếu null thì convert thành rỗng
+      .transform((val) => val ?? ''), // convert null to empty string
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {
@@ -142,7 +142,7 @@ export const ListQuizQuestionResSchema = PaginationResBaseSchema.extend({
 })
 export const ListQuizQuestionQuerySchema = PaginationQuerySchema
 
-// LESSON-LEVEL question path params 
+// LESSON-LEVEL question path params
 export const QuizQuestionPathParamsSchema = z.object({
   courseId: z.coerce.number().int().positive(),
   moduleId: z.coerce.number().int().positive(),
@@ -207,7 +207,7 @@ export const ListQuizAnswerOptionResSchema = PaginationResBaseSchema.extend({
   items: z.array(QuizAnswerOptionResponseSchema),
 })
 
-// LESSON-LEVEL option path params 
+// LESSON-LEVEL option path params
 export const QuizOptionPathParamsSchema = z.object({
   courseId: z.coerce.number().int().positive(),
   moduleId: z.coerce.number().int().positive(),
@@ -248,7 +248,11 @@ export const QuizAttemptResponseSchema = z
   })
   .superRefine((data, ctx) => {
     if (data.completedAt && data.score < SCORE_MIN) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Completed attempt must have valid score', path: ['score'] })
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Completed attempt must have valid score',
+        path: ['score'],
+      })
     }
   })
 
@@ -291,6 +295,66 @@ export const QuizAttemptQuestionsResSchema = z.object({
   items: z.array(QuizAttemptQuestionItemSchema),
 })
 
+// ===== FULL QUIZ FOR ATTEMPT (with correct answers) =====
+
+/**
+ * Option structure for full quiz attempt view, including correctness.
+ * Maps to QuizAnswerOption in DB.
+ */
+export const QuizAttemptOptionWithCorrectSchema = z.object({
+  optionId: z.number().int(), // maps to QuizAnswerOption.id
+  content: z.string(),
+  order: z.number().int(), // maps to QuizAnswerOption.optionOrder
+  isCorrect: z.boolean(),
+})
+
+/**
+ * Question structure for full quiz attempt view, including its options.
+ * Maps to QuizQuestion in DB.
+ */
+export const QuizAttemptQuestionWithCorrectSchema = z.object({
+  questionId: z.number().int(), // maps to QuizQuestion.id
+  content: z.string(),
+  explanation: z.string().optional().default(''),
+  order: z.number().int(), // maps to QuizQuestion.questionOrder
+  options: z.array(QuizAttemptOptionWithCorrectSchema),
+})
+
+/**
+ * Response schema for:
+ *   GET /courses/:courseId/modules/:moduleId/quizzes/:quizId/attempt
+ * Returns full quiz with questions and options (including correct answers).
+ */
+export const QuizAttemptFullResSchema = z.object({
+  quizId: z.number().int(),
+  title: z.string(),
+  description: z.string().nullable(),
+  questions: z.array(QuizAttemptQuestionWithCorrectSchema),
+})
+
+/**
+ * Input schema for submitting all answers for a quiz attempt in a single request.
+ * Reuses SaveQuizAnswerInputSchema for individual answers.
+ */
+export const SubmitQuizAttemptInputSchema = z
+  .object({
+    answers: z.array(SaveQuizAnswerInputSchema).min(1, {
+      message: 'At least one answer is required',
+    }),
+  })
+  .strict()
+
+/**
+ * Response schema for submitting a quiz attempt:
+ *  - Extends QuizAttemptResponseSchema with additional statistics.
+ */
+export const SubmitQuizAttemptResSchema = QuizAttemptResponseSchema.and(
+  z.object({
+    totalQuestions: z.number().int().nonnegative(),
+    correctCount: z.number().int().nonnegative(),
+  }),
+)
+
 // ==================== TYPES ====================
 
 // module quiz
@@ -325,6 +389,10 @@ export const ListQuizAttemptQuerySchema = PaginationQuerySchema
 export type ListQuizAttemptResType = z.infer<typeof ListQuizAttemptResSchema>
 export type QuizAttemptPathParamsType = z.infer<typeof QuizAttemptPathParamsSchema>
 export type QuizAttemptIdParamsType = z.infer<typeof QuizAttemptIdParamsSchema>
+
+// New types for full quiz attempt + submit result
+export type QuizAttemptFullResType = z.infer<typeof QuizAttemptFullResSchema>
+export type SubmitQuizAttemptResType = z.infer<typeof SubmitQuizAttemptResSchema>
 
 // ===== module-level path params types =====
 export type ModuleQuizPathParamsType = z.infer<typeof ModuleQuizPathParamsSchema>
