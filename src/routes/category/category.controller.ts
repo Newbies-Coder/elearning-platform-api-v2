@@ -15,7 +15,13 @@ import { CategoryService } from './category.service'
 import { Auth, IsPublic } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
 import { ZodSerializerDto } from 'nestjs-zod'
-import { CategoryResDTO, CreateCategoryDTO, GetCategoriesResDTO, UpdateCategoryDTO } from './dto/category.dto'
+import {
+  CategoryResDTO,
+  CreateCategoryDTO,
+  GetCategoriesResDTO,
+  ListCategoryFilterDTO,
+  UpdateCategoryDTO,
+} from './dto/category.dto'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { parseSkipTake } from 'src/shared/utils/pagination.util'
 import { ApiTags, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiBody } from '@nestjs/swagger'
@@ -98,6 +104,40 @@ export class CategoryController {
   }
 
   /**
+   * Get a paginated list of categories.
+   * - Supports optional `skip` and `take` query params for pagination.
+   * - Returns both the data and pagination metadata.
+   *
+   * @param userId - ID of the current user (may be used for filtering if needed)
+   * @param skip - Number of records to skip
+   * @param take - Number of records to take
+   * @returns Paginated list of categories
+   */
+  @Get()
+  @IsPublic()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List categories (paginated)',
+    description:
+      'Supports `skip` & `take` for pagination. If `text` is provided, search by name/description using Elasticsearch.',
+  })
+  @ApiQuery({ name: 'text', required: false, type: String, description: 'Search keyword' })
+  @ApiQuery({ name: 'skip', required: false, type: Number, description: 'Records to skip' })
+  @ApiQuery({ name: 'take', required: false, type: Number, description: 'Records to take' })
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CATEGORY.LIST, GetCategoriesResDTO)
+  async listCategories(@Query('text') text?: string, @Query('skip') skip?: string, @Query('take') take?: string) {
+    const parsedSkip = skip ? Number(skip) : undefined
+    const parsedTake = take ? Number(take) : undefined
+
+    const res = await this.categoryService.listCategories({
+      text,
+      skip: parsedSkip,
+      take: parsedTake,
+    })
+    return res
+  }
+
+  /**
    * Retrieve details of a single category by ID.
    * - Throws an exception if the category is not found or deleted.
    *
@@ -113,35 +153,5 @@ export class CategoryController {
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CATEGORY.DETAIL, CategoryResDTO)
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.categoryService.findOne(id)
-  }
-
-  /**
-   * Get a paginated list of categories.
-   * - Supports optional `skip` and `take` query params for pagination.
-   * - Returns both the data and pagination metadata.
-   *
-   * @param userId - ID of the current user (may be used for filtering if needed)
-   * @param skip - Number of records to skip
-   * @param take - Number of records to take
-   * @returns Paginated list of categories
-   */
-  @Get()
-  @IsPublic()
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'List categories (paginated)',
-    description: 'Supports `skip` & `take` for pagination. Returns data + pagination metadata.',
-  })
-  @ApiQuery({ name: 'skip', required: false, type: Number, description: 'Records to skip' })
-  @ApiQuery({ name: 'take', required: false, type: Number, description: 'Records to take' })
-  @ZodSerializerDto(GetCategoriesResDTO)
-  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.CATEGORY.LIST, GetCategoriesResDTO)
-  async listCategories(
-    @ActiveUser('userId') userId: number,
-    @Query('skip') skip?: string,
-    @Query('take') take?: string,
-  ) {
-    const { skip: parsedSkip, take: parsedTake } = parseSkipTake(skip, take)
-    return this.categoryService.listCategories(parsedSkip, parsedTake)
   }
 }

@@ -6,6 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
+    "seed": "node --max-old-space-size=4096 ./node_modules/ts-node/dist/bin.js -r tsconfig-paths/register initialScript/index.ts",
     "sync:permissions": "node --max-old-space-size=4096 ./node_modules/ts-node/dist/bin.js -r tsconfig-paths/register initialScript/sync-permissions.ts",
     "init-seed-data": "ts-node initialScript",
     "email:dev": "email dev",
@@ -25,10 +26,12 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
+    "@elastic/elasticsearch": "^8.19.1",
     "@nestjs/cache-manager": "^3.0.1",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.0.1",
+    "@nestjs/elasticsearch": "^11.1.0",
     "@nestjs/jwt": "^11.0.0",
     "@nestjs/mapped-types": "*",
     "@nestjs/platform-express": "^11.1.6",

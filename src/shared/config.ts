@@ -123,6 +123,7 @@ const EnvSchema = z.object({
   APP_BASE_URL: z.string().url({ message: 'APP_BASE_URL must be a valid URL' }),
   MOMO_REDIRECT_URL: z.string().url({ message: 'MOMO_REDIRECT_URL must be a valid URL' }),
   MOMO_IPN_URL: z.string().url({ message: 'MOMO_IPN_URL must be a valid URL' }),
+  ELASTICSEARCH: z.string().url(),
 })
 
 // Parse and validate process.env
@@ -196,6 +197,7 @@ export const envConfig = {
     redirectUrl: parsedEnv.data.MOMO_REDIRECT_URL,
     ipnUrl: parsedEnv.data.MOMO_IPN_URL,
   },
+  elasticSearch: parsedEnv.data.ELASTICSEARCH,
 }
 
 export const ConfigGroups = {

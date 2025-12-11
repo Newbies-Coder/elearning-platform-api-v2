@@ -26,11 +26,10 @@ import { HashtagModule } from './routes/hashtag/hashtag.module'
 import { FeedbackModule } from './routes/feedback/feedback.module'
 import { ConversationModule } from './routes/conversation/conversation.module'
 import { ThrottlerModule } from '@nestjs/throttler'
-import { CartModule } from './routes/cart/cart.module';
-import { WishlistModule } from './routes/wishlist/wishlist.module';
+import { CartModule } from './routes/cart/cart.module'
+import { WishlistModule } from './routes/wishlist/wishlist.module'
 import { OrderModule } from './routes/order/order.module'
-
-
+import { SearchModule } from './routes/search/search.module'
 
 const TIME_THROTTLER = 60
 const LIMIT_THROTTLER = 20
@@ -68,6 +67,7 @@ const LIMIT_THROTTLER = 20
     CartModule,
     WishlistModule,
     OrderModule,
+    SearchModule,
   ],
   controllers: [],
   providers: [
@@ -83,7 +83,7 @@ const LIMIT_THROTTLER = 20
     },
     {
       provide: APP_GUARD,
-      useClass: AuthenticationGuard,
+      useClass: AuthenticationGuard,  
     },
     // { provide: APP_GUARD, useClass: PermissionGuard },
     { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },

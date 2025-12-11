@@ -33,9 +33,12 @@ export const CreateCategoryBodySchema = z
   })
   .strict()
 
-export const UpdateCategoryBodySchema = CreateCategoryBodySchema.partial().refine((data) => Object.keys(data).length > 0, {
-  message: 'At least one field must be provided for update',
-})
+export const UpdateCategoryBodySchema = CreateCategoryBodySchema.partial().refine(
+  (data) => Object.keys(data).length > 0,
+  {
+    message: 'At least one field must be provided for update',
+  },
+)
 
 export const GetCategoriesResponseSchema = z.object({
   data: z.array(CategoryPublicSchema),
@@ -45,6 +48,12 @@ export const GetCategoriesResponseSchema = z.object({
     total: z.number().int().nonnegative(),
     totalPages: z.number().int().nonnegative(),
   }),
+})
+
+export const ListCategoryFilterSchema = z.object({
+  skip: z.coerce.number().int().nonnegative().default(0).optional(),
+  take: z.coerce.number().int().positive().max(100).default(20).optional(),
+  text: z.string().min(1).optional(),
 })
 
 export type CategoryType = z.infer<typeof CategoryEntitySchema>

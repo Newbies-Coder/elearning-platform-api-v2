@@ -1,4 +1,4 @@
-import { HttpException, Injectable } from '@nestjs/common'
+import { HttpException, Injectable, Logger } from '@nestjs/common'
 import { CategoryResponseType, CategoryType, CreateCategoryBodyType, UpdateCategoryBodyType } from './category.model'
 import {
   AtLeastOneFieldMustBeProvidedCategoryException,
@@ -9,10 +9,15 @@ import {
   InternalUpdateCategoryErrorException,
 } from './category.error'
 import { CategoryRepository } from './category.repo'
+import { CategorySearchService } from './category.search.service'
 
 @Injectable()
 export class CategoryService {
-  constructor(private readonly categoryRepository: CategoryRepository) {}
+  private readonly logger = new Logger(CategoryService.name)
+  constructor(
+    private readonly categoryRepository: CategoryRepository,
+    private readonly categorySearchService: CategorySearchService,
+  ) {}
 
   /**
    * Create a new category.
@@ -30,7 +35,9 @@ export class CategoryService {
     try {
       const existing = await this.categoryRepository.findByName(data.name)
       if (existing) throw CategoryAlreadyExistsException
-      return await this.categoryRepository.create(data, userId)
+      const create = await this.categoryRepository.create(data, userId)
+      await this.categorySearchService.indexCategory(create)
+      return create
     } catch (error) {
       if (error instanceof HttpException) throw error
       throw InternalCreateCategoryErrorException
@@ -59,7 +66,9 @@ export class CategoryService {
         const existing = await this.categoryRepository.findByName(data.name)
         if (existing) throw CategoryAlreadyExistsException
       }
-      return await this.categoryRepository.update(id, data, userId)
+      const updated = await this.categoryRepository.update(id, data, userId)
+      await this.categorySearchService.indexCategory(updated)
+      return updated
     } catch (error) {
       if (error instanceof HttpException) throw error
       throw InternalUpdateCategoryErrorException
@@ -80,6 +89,7 @@ export class CategoryService {
     try {
       await this.categoryRepository.findById(id)
       await this.categoryRepository.softDelete(id)
+      await this.categorySearchService.removeCategory(id)
       return { message: `Category ${id} deleted successfully` }
     } catch (error) {
       if (error instanceof HttpException) throw error
@@ -107,7 +117,11 @@ export class CategoryService {
    * @param take - Number of records to take (for pagination)
    * @returns A list of categories with pagination metadata
    */
-  async listCategories(skip: number, take: number) {
-    return this.categoryRepository.listCategories(skip, take)
+  async listCategories(options: {skip?: number, take?: number, text?: string}) {
+    const keyword = options.text?.trim()
+    if (keyword) {
+      return this.categorySearchService.searchCategory(keyword, options.skip, options.take)
+    }
+    return this.categoryRepository.listCategories(options.skip, options.take)
   }
 }
