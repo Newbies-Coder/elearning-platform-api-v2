@@ -11,6 +11,10 @@ import {
   CourseBuilderResType,
   UpdateCourseStatusType,
   UpdateCourseStatusResType,
+  ListEnrolledCourseQueryType,
+  ListEnrolledCourseResType,
+  CourseStudyResType,
+  PublicCourseDetailType,
 } from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MESSAGES } from 'src/shared/constants/succes-message.constant'
@@ -98,7 +102,7 @@ export class CourseService {
     return { message: MESSAGES.COURSE.RESTORED }
   }
 
-   /**
+  /**
    * Retrieves detailed information for a specific course.
    *
    * @param userId - ID of the authenticated user
@@ -111,7 +115,7 @@ export class CourseService {
     return this.courseRepository.getCourseDetail(userId, courseId)
   }
 
-   /**
+  /**
    * Retrieves a paginated list of courses owned by the user.
    *
    * @param userId - ID of the authenticated user
@@ -122,7 +126,7 @@ export class CourseService {
     return this.courseRepository.listCourses(userId, query)
   }
 
-    /**
+  /**
    * Retrieves course metadata for builder view.
    * - Does not return full modules or lessons
    * - Includes moduleCount and lessonCount only
@@ -137,7 +141,7 @@ export class CourseService {
     return this.courseRepository.getCourseBuilder(userId, courseId)
   }
 
-    /**
+  /**
    * Updates the status of a course owned by ADMIN.
    * - Typically used by admin to override status
    * - Seller should use `publishCourse` instead
@@ -157,5 +161,57 @@ export class CourseService {
     return this.courseRepository.updateCourseStatus(userId, courseId, body)
   }
 
+  /**
+   * Retrieves a public, paginated list of courses (no authentication required).
+   *
+   * - Only returns courses that are **Approved** and **not deleted**.
+   * - Supports pagination using `skip` and `take`.
+   * - Supports optional filter by `categoryId`.
+   * - Intended for public course browsing (no user context required).
+   *
+   * @param query - Query parameters for pagination and filtering (`skip`, `take`, `categoryId`).
+   * @returns A paginated list of approved, publicly visible courses with metadata (`items`, `total`, `skip`, `take`).
+   *
+   */
+  listPublicCourses(query: ListCourseQueryType): Promise<ListCourseResType> {
+    return this.courseRepository.listPublicCourses(query)
+  }
 
+  /**
+   * Retrieves detailed information for a single public course (Approved only).
+   *
+   * - Does not require authentication.
+   * - Only returns if the course is **Approved** and **not deleted**.
+   *
+   * @param courseId - ID of the course to fetch
+   * @returns Detailed course information for public display
+   *
+   * @throws BadRequestException - If the course is not found or not approved
+   */
+  async getPublicCourseDetail(courseId: number): Promise<PublicCourseDetailType> {
+    return this.courseRepository.getPublicCourseDetail(courseId)
+  }
+  /**
+   * Retrieves a paginated list of courses the user is enrolled in (client view).
+   *
+   * - Based on Enrollment records for the current user.
+   * - Includes courses regardless of their status (e.g., blacklisted),
+   *   as long as the course itself is not soft-deleted.
+   * - Returns course metadata and enrollment progress information.
+   *
+   * @param userId - ID of the authenticated user
+   * @param query - Pagination parameters (skip, take)
+   * @returns A paginated list of enrolled courses with progress metadata
+   */
+  async listEnrolledCourses(userId: number, query: ListEnrolledCourseQueryType): Promise<ListEnrolledCourseResType> {
+    return this.courseRepository.listEnrolledCourses(userId, query)
+  }
+
+  /**
+   * Get study info for a single enrolled course.
+   * Response shape is the same as one item in /course/enrolled.
+   */
+  getCourseStudyInfo(userId: number, courseId: number): Promise<CourseStudyResType> {
+    return this.courseRepository.getCourseStudyInfo(userId, courseId)
+  }
 }

@@ -5,6 +5,8 @@ import {
   ListQuizAttemptResType,
   SaveQuizAnswerType,
   QuizAttemptQuestionsResType,
+  QuizAttemptFullResType,
+  SubmitQuizAttemptResType,
 } from './quiz.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 
@@ -89,5 +91,40 @@ export class QuizAttemptService {
    */
   getAttemptQuestions(ctx: AttemptContext): Promise<QuizAttemptQuestionsResType['items']> {
     return this.repo.getAttemptQuestions(ctx)
+  }
+
+  /**
+   * Returns a full quiz structure (questions + options + correct flag)
+   * for a module-level quiz attempt.
+   *
+   * Intended for:
+   *   GET /courses/:courseId/modules/:moduleId/quizzes/:quizId/attempt
+   *
+   * @param ctx - Attempt context (userId, courseId, moduleId, quizId)
+   * @returns Full quiz representation (`QuizAttemptFullResType`)
+   */
+  getModuleQuizForAttempt(ctx: AttemptContext): Promise<QuizAttemptFullResType> {
+    return this.repo.getModuleQuizForAttempt(ctx)
+  }
+
+  /**
+   * Submits all answers for a module-level quiz in a single request.
+   *
+   * - Delegates to `QuizAttemptRepository.submitModuleAttempt`.
+   * - Creates a QuizAttempt and corresponding QuizUserAnswer rows.
+   * - Computes final score in [0, 100] (2 decimals).
+   *
+   * Intended for:
+   *   POST /courses/:courseId/modules/:moduleId/quizzes/:quizId/attempt
+   *
+   * @param ctx - Attempt context (userId, courseId, moduleId, quizId)
+   * @param payload - `{ answers: Array<{ questionId, answerOptionId }> }`
+   * @returns Attempt + statistics (`SubmitQuizAttemptResType`)
+   */
+  submitModuleAttempt(
+    ctx: AttemptContext,
+    payload: { answers: SaveQuizAnswerType[] },
+  ): Promise<SubmitQuizAttemptResType> {
+    return this.repo.submitModuleAttempt(ctx, payload)
   }
 }

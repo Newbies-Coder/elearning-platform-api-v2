@@ -30,6 +30,7 @@ import { CartModule } from './routes/cart/cart.module'
 import { WishlistModule } from './routes/wishlist/wishlist.module'
 import { OrderModule } from './routes/order/order.module'
 import { SearchModule } from './routes/search/search.module'
+import { QaModule } from './routes/qa/qa.module';
 
 const TIME_THROTTLER = 60
 const LIMIT_THROTTLER = 20
@@ -68,6 +69,7 @@ const LIMIT_THROTTLER = 20
     WishlistModule,
     OrderModule,
     SearchModule,
+    QaModule,
   ],
   controllers: [],
   providers: [

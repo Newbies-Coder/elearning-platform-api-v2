@@ -26,6 +26,7 @@ export const ERROR_MESSAGE = {
     CATEGORY_NOT_FOUND: 'Selected category does not exist.',
     HASHTAGS_INVALID: 'Some selected hashtags do not exist.',
     NOT_FOUND_OR_FORBIDDEN: 'Course not found or you do not have permission to access it.',
+    NOT_ENROLLED: 'You are not enrolled in this course',
   },
   VALIDATION: {
     FULLNAME_REQUIRED: 'Full name is required',
@@ -51,6 +52,7 @@ export const ERROR_MESSAGE = {
       TITLE_MAX: 'Course title must not exceed 255 characters',
       DESCRIPTION_INVALID: 'Description must be a string',
       THUMBNAIL_INVALID: 'Thumbnail must be a valid URL',
+      VIDEO_URL_INVALID: 'Video url must be a valid URL',
       CATEGORY_ID_INVALID: 'Category ID must be a valid integer',
       PRICE_INVALID: 'Price must be a number',
       PRICE_NONNEGATIVE: 'Price must be a non-negative number',
@@ -99,7 +101,31 @@ export const ERROR_MESSAGE = {
       DOCUMENT_URL_HTTPS: 'Document URL must be HTTPS',
     },
     QUIZ: {
-      TITLE_REQUIRED:'Required Title'
+      TITLE_REQUIRED: 'Required Title',
+    },
+    COMMON: {
+      ID_INVALID: 'ID must be a number',
+      ID_POSITIVE: 'ID must be a positive integer',
+      STRING_REQUIRED: 'This field is required',
+      STRING_INVALID: 'This field must be a string',
+      STRING_EMPTY: 'This field cannot be empty',
+      BOOL_INVALID: 'This field must be a boolean',
+      DATE_INVALID: 'This field must be a valid date',
+    },
+    THREAD: {
+      TITLE_INVALID: 'Thread title must be a string',
+      TITLE_MAX: 'Thread title must not exceed 255 characters',
+      CONTENT_REQUIRED: 'Thread content is required',
+      CONTENT_INVALID: 'Thread content must be a string',
+      CONTENT_EMPTY: 'Thread content cannot be empty',
+      SEARCH_INVALID: 'Search must be a string',
+      SEARCH_EMPTY: 'Search cannot be empty',
+    },
+    POST: {
+      CONTENT_REQUIRED: 'Post content is required',
+      CONTENT_INVALID: 'Post content must be a string',
+      CONTENT_EMPTY: 'Post content cannot be empty',
+      PARENT_ID_INVALID: 'Parent ID must be a positive integer or null',
     },
   },
 }

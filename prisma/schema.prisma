@@ -169,10 +169,11 @@ model User {
   updatedBy    User?  @relation("UpdatorUsers", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   updatedUsers User[] @relation("UpdatorUsers")
 
-  qaThreadsAsAuthor     QaThread[]   @relation("QaThreadAuthor")
-  qaThreadsAsInstructor QaThread[]   @relation("QaThreadInstructor")
-  qaPosts               QaPost[]     @relation("QaPostAuthor")
-  qaReactions           QaReaction[] @relation("QaReactionByUser")
+  qaThreadsAsAuthor     QaThread[]     @relation("QaThreadAuthor")
+  qaThreadsAsInstructor QaThread[]     @relation("QaThreadInstructor")
+  qaPosts               QaPost[]       @relation("QaPostAuthor")
+  qaReactions           QaReaction[]   @relation("QaReactionByUser")
+  qaThreadReads         QaThreadRead[]
 
   deletedAt  DateTime?
   createdAt  DateTime     @default(now())
@@ -355,6 +356,7 @@ model Course {
   isPreorder         Boolean           @default(false)
   isDelete           Boolean           @default(false)
   thumbnail          String?
+  videoUrl           String?
   status             CourseStatus      @default(Pending)
   hashtagCount       Int               @default(0)
   hasPreview         Boolean           @default(false)
@@ -1436,7 +1438,7 @@ model ConversationParticipant {
   userId         Int
   role           ParticipantRole @default(MEMBER)
   joinedAt       DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  updatedAt      DateTime        @default(now()) @updatedAt
   lastReadAt     DateTime?
   isActive       Boolean         @default(true)
   leftAt         DateTime?
@@ -1558,8 +1560,8 @@ model FileUpload {
   @@index([createdAt], name: "file_created_index")
 }
 
+
 /// ===== Q&A Module =====
-/// A question/discussion thread bound to a specific lesson (and its course/instructor for fast filtering).
 model QaThread {
   id Int @id @default(autoincrement())
 
@@ -1576,16 +1578,21 @@ model QaThread {
   title   String?
   content String
 
-  status         QaStatus @default(PENDING)
-  isResolved     Boolean  @default(false)
-  acceptedPostId Int?
+  status     QaStatus @default(PENDING)
+  isResolved Boolean  @default(false)
 
-  locked Boolean @default(false)
+  // Accepted answer (có relation name riêng)
+  acceptedPostId Int?    @unique
+  acceptedPost   QaPost? @relation("QaThreadAcceptedAnswer", fields: [acceptedPostId], references: [id], onDelete: SetNull)
 
-  // denormalized last activity (useful for inbox sort)
+  locked         Boolean   @default(false)
   lastActivityAt DateTime?
 
-  posts QaPost[]
+  // List of posts in the thread (give the relation a separate name)
+  posts QaPost[] @relation("QaThreadPosts")
+
+  // per-user read tracking
+  reads QaThreadRead[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1599,13 +1606,15 @@ model QaThread {
   @@index([status, isResolved])
   @@index([createdAt])
   @@index([lastActivityAt])
+  @@index([instructorId, status, isResolved, lastActivityAt])
+  @@index([courseId, lessonId, lastActivityAt])
 }
 
-/// Thread message (supports nested replies via parentId).
 model QaPost {
   id Int @id @default(autoincrement())
 
-  thread   QaThread @relation(fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  // Attach to the thread using the relation name "QaThreadPosts"
+  thread   QaThread @relation("QaThreadPosts", fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   threadId Int
 
   author   User @relation("QaPostAuthor", fields: [authorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -1613,21 +1622,21 @@ model QaPost {
 
   content String
 
-  /// Self-relation for nested comments (reply-to).
+  // Reply by thread
   parentId Int?
   parent   QaPost?  @relation("QaPostHierarchy", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   children QaPost[] @relation("QaPostHierarchy")
 
-  /// Reactions (uses existing ReactionType enum)
+  // Back-relation for accepted answer (corresponding to QaThread.acceptedPost)
+  acceptedForThread QaThread? @relation("QaThreadAcceptedAnswer")
+
   reactions QaReaction[]
 
-  /// Flags
   isEdited  Boolean   @default(false)
   editedAt  DateTime?
   isDelete  Boolean   @default(false)
   deletedAt DateTime?
 
-  /// Auditing
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1637,7 +1646,6 @@ model QaPost {
   @@index([createdAt])
 }
 
-/// Per-user reaction on a QaPost (unique per user/post/type).
 model QaReaction {
   id Int @id @default(autoincrement())
 
@@ -1650,9 +1658,35 @@ model QaReaction {
   reaction  ReactionType
   createdAt DateTime     @default(now())
 
-  @@unique([postId, userId, reaction]) // one reaction type per user per post
+  @@unique([postId, userId, reaction])
   @@index([postId])
   @@index([userId])
+  @@index([postId, createdAt])
+}
+
+model QaThreadRead {
+  id         Int      @id @default(autoincrement())
+  thread     QaThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId   Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  lastReadAt DateTime @default(now())
+
+  @@unique([threadId, userId])
+  @@index([userId, lastReadAt])
+}
+
+enum QaStatus {
+  PENDING
+  UNREAD
+  RESOLVED
+}
+
+enum QaThreadStatus {
+  Open
+  PendingReply
+  Resolved
+  Closed
 }
 
 enum VerificationCodeType {
@@ -1909,15 +1943,4 @@ enum JoinRequestStatus {
   REJECTED
 }
 
-enum QaStatus {
-  PENDING
-  UNREAD
-  RESOLVED
-}
 
-enum QaThreadStatus {
-  Open
-  PendingReply
-  Resolved
-  Closed
-}

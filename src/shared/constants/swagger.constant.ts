@@ -1,6 +1,119 @@
 import { HttpStatusCode } from '../swagger/swagger.interface'
 
 export const RESPONSE_MESSAGES = {
+  QA: {
+    DEFAULT: {
+      CREATED: {
+        statusCode: HttpStatusCode.CREATED,
+        message: 'Created successfully.',
+        description: 'Q&A resource has been created successfully.',
+      },
+      LIST: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Fetched list successfully.',
+        description: 'Q&A resources fetched successfully.',
+      },
+      DETAIL: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Fetched detail successfully.',
+        description: 'Q&A resource fetched successfully.',
+      },
+      UPDATED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Updated successfully.',
+        description: 'Q&A resource updated successfully.',
+      },
+      DELETED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Deleted successfully.',
+        description: 'Q&A resource deleted successfully.',
+      },
+    },
+    CLIENT: {
+      THREAD_CREATED: {
+        statusCode: HttpStatusCode.CREATED,
+        message: 'Thread created.',
+        description: 'Client created a new discussion thread.',
+      },
+      THREAD_LIST: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Threads listed.',
+        description: 'Client threads fetched successfully.',
+      },
+      THREAD_DETAIL: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Thread detail.',
+        description: 'Thread detail fetched successfully.',
+      },
+      POSTS_LIST: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Posts listed.',
+        description: 'Posts fetched successfully.',
+      },
+      POST_CREATED: {
+        statusCode: HttpStatusCode.CREATED,
+        message: 'Post created.',
+        description: 'Client posted a message in the thread.',
+      },
+      POST_UPDATED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Post updated.',
+        description: 'Client edited their post.',
+      },
+      POST_DELETED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Post deleted.',
+        description: 'Client deleted their post.',
+      },
+    },
+    SELLER: {
+      THREAD_LIST: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Threads listed.',
+        description: 'Seller threads fetched successfully.',
+      },
+      THREAD_DETAIL: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Thread detail.',
+        description: 'Seller fetched thread detail.',
+      },
+      THREAD_STATUS_UPDATED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Thread status updated.',
+        description: 'Seller updated thread status.',
+      },
+      THREAD_LOCKED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Thread lock updated.',
+        description: 'Seller locked/unlocked the thread.',
+      },
+      THREAD_DELETED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Thread deleted.',
+        description: 'Seller soft-deleted the thread.',
+      },
+      POSTS_LIST: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Posts listed.',
+        description: 'Posts fetched successfully.',
+      },
+      POST_CREATED: {
+        statusCode: HttpStatusCode.CREATED,
+        message: 'Reply created.',
+        description: 'Seller replied to the thread.',
+      },
+      ANSWER_ACCEPTED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Answer accepted.',
+        description: 'Seller accepted an answer.',
+      },
+      ANSWER_UNACCEPTED: {
+        statusCode: HttpStatusCode.OK,
+        message: 'Answer unaccepted.',
+        description: 'Seller unaccepted the current answer.',
+      },
+    },
+  },
   ORDER: {
     BUY_NOW: {
       statusCode: 201,
@@ -110,8 +223,18 @@ export const RESPONSE_MESSAGES = {
       message: 'Public profile fetched successfully',
       description: 'Public profile details were retrieved successfully',
     },
+    TEACHER_LIST: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Teachers retrieved successfully',
+      description: 'Public list of teachers returned successfully.',
+    },
   },
   QUIZ: {
+    LIST: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Get List Quiz successfully',
+      description: 'The quiz was Get successfully',
+    },
     CREATED: {
       statusCode: HttpStatusCode.CREATED,
       message: 'Quiz created successfully',
@@ -412,6 +535,11 @@ export const RESPONSE_MESSAGES = {
     },
   },
   COURSE: {
+    ENROLLED: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Enrolled course list retrieved successfully',
+      description: 'The enrolled courses were fetched successfully.',
+    },
     CREATED: {
       statusCode: HttpStatusCode.CREATED,
       message: 'Course created successfully',
@@ -451,6 +579,11 @@ export const RESPONSE_MESSAGES = {
       statusCode: HttpStatusCode.OK,
       message: 'Course status updated successfully',
       description: 'The course status has been updated',
+    },
+    LIST_PUBLIC: {
+      statusCode: HttpStatusCode.OK,
+      message: 'Public course list retrieved successfully',
+      description: 'Approved courses were fetched successfully.',
     },
   },
   COUPON: {

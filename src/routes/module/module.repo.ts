@@ -9,15 +9,27 @@ import {
   CreateModuleResType,
   CreateModuleType,
   ListModulesResType,
+  ListModuleStudyQueryType,
+  ListModuleStudyResType,
   ModuleResType,
+  ModuleStudyItemType,
   UpdateModuleType,
+  ListModuleQuizQueryType,
+  ListModuleQuizResType,
+  ModuleQuizItemType,
+  ModuleQuizResultType,
 } from './module.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
-import { Prisma } from '@prisma/client'
+import { Prisma, QuizStatus } from '@prisma/client'
 import {
   DuplicateTitlesException,
   ModuleNotFoundOrForbiddenException,
 } from 'src/shared/constants/module-error.constant'
+import {
+  buildCompletedLessonCountMapByModules,
+  buildLessonCountMapByModules,
+  mapModuleToStudyItem,
+} from 'src/shared/helper/module.helper'
 
 @Injectable()
 export class ModuleRepository {
@@ -72,6 +84,31 @@ export class ModuleRepository {
       select: { chapterOrder: true },
     })
     return (last?.chapterOrder ?? 0) + 1
+  }
+
+  /**
+   * Ensures the user is **actively enrolled** in the course.
+   * Used for STUDY pages (user must own the course, not necessarily create it).
+   *
+   * @param userId - current user ID
+   * @param courseId - course to check
+   * @throws BadRequestException if user is not enrolled
+   */
+  private async ensureUserEnrolledInCourse(userId: number, courseId: number): Promise<void> {
+    await this.validation.validateUserStatus(userId)
+
+    const enroll = await this.prisma.enrollment.findFirst({
+      where: {
+        userId,
+        courseId,
+        isDelete: false,
+      },
+      select: { id: true },
+    })
+
+    if (!enroll) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_ENROLLED)
+    }
   }
 
   /**
@@ -214,5 +251,155 @@ export class ModuleRepository {
     ])
 
     return { items: modules, total, skip: query.skip, take: query.take }
+  }
+
+  /**
+   * CLIENT: Lists modules for a course in study context.
+   *
+   * - Requires the user to be active and enrolled in the course.
+   * - Does NOT require course ownership (this is for learners).
+   * - Includes lessonCount and completedLessonCount per module for the given user.
+   */
+  async listModulesForStudy(
+    userId: number,
+    courseId: number,
+    query: ListModuleStudyQueryType,
+  ): Promise<ListModuleStudyResType> {
+    await this.ensureUserEnrolledInCourse(userId, courseId)
+
+    const where: Prisma.ModuleWhereInput = {
+      courseId,
+      isDelete: false,
+    }
+
+    const [modules, total] = await this.prisma.$transaction([
+      this.prisma.module.findMany({
+        where,
+        orderBy: { chapterOrder: 'asc' },
+        skip: query.skip,
+        take: query.take,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          chapterOrder: true,
+        },
+      }),
+      this.prisma.module.count({ where }),
+    ])
+
+    const moduleIds = modules.map((m) => m.id)
+    if (!moduleIds.length) {
+      return {
+        items: [],
+        total,
+        skip: query.skip,
+        take: query.take,
+      }
+    }
+
+    const [lessonCountMap, completedCountMap] = await Promise.all([
+      buildLessonCountMapByModules(this.prisma, moduleIds),
+      buildCompletedLessonCountMapByModules(this.prisma, userId, moduleIds),
+    ])
+
+    const items: ModuleStudyItemType[] = modules.map((m) => mapModuleToStudyItem(m, lessonCountMap, completedCountMap))
+
+    return {
+      items,
+      total,
+      skip: query.skip,
+      take: query.take,
+    }
+  }
+  async listQuizzesForModuleStudy(
+    userId: number,
+    courseId: number,
+    moduleId: number,
+    query: ListModuleQuizQueryType,
+  ): Promise<ListModuleQuizResType> {
+    await this.ensureUserEnrolledInCourse(userId, courseId)
+
+    const module = await this.prisma.module.findFirst({
+      where: {
+        id: moduleId,
+        courseId,
+        isDelete: false,
+      },
+      select: { id: true },
+    })
+
+    if (!module) {
+      throw new BadRequestException(MODULE_MESSAGES.NOT_FOUND_OR_FORBIDDEN)
+    }
+
+    const where: Prisma.QuizzWhereInput = {
+      moduleId,
+      isDelete: false,
+      status: QuizStatus.Published,
+    }
+
+    const skip = query.skip ?? 0
+    const take = query.take ?? 10
+
+    const [quizzes, total] = await this.prisma.$transaction([
+      this.prisma.quizz.findMany({
+        where,
+        orderBy: { createdAt: 'asc' },
+        skip,
+        take,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          status: true,
+
+          
+          quizAttempts: {
+            where: { userId },
+            orderBy: { completedAt: 'desc' },
+            take: 1,
+            select: {
+              score: true, // Decimal
+              completedAt: true, // Date | null
+            },
+          },
+        },
+      }),
+      this.prisma.quizz.count({ where }),
+    ])
+
+    const items: ModuleQuizItemType[] = quizzes.map((q): ModuleQuizItemType => {
+      const lastAttempt = q.quizAttempts[0]
+
+      let quiz_result: ModuleQuizResultType | null = null
+
+      if (lastAttempt) {
+        // score: Decimal -> number
+        const decimalScore = lastAttempt.score as unknown as Prisma.Decimal
+        const scoreNumber =
+          typeof (decimalScore as any)?.toNumber === 'function' ? decimalScore.toNumber() : Number(decimalScore)
+
+        quiz_result = {
+          score: scoreNumber,
+          submitted_at: lastAttempt.completedAt ?? null,
+        }
+      }
+
+      return {
+        id: q.id,
+        title: q.title,
+        description: q.description,
+        status: q.status,
+        quiz_result,
+      }
+    })
+
+    return {
+      items,
+      total,
+      skip,
+      take,
+    }
   }
 }

@@ -1,20 +1,50 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { AuthTypes, ConditionGuard } from 'src/shared/constants/auth.constant'
 import { ZodSerializerDto } from 'nestjs-zod'
+import { Response } from 'express'
 
 import { OrderService } from './order.service'
 import { BuyNowDTO, CheckoutCartDTO, MomoIpnDTO, PaymentInitResDTO, MomoReturnDTO } from './dto/order.dto'
 import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
 import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
 import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
+import { envConfig } from 'src/shared/config'
 
 @ApiTags('Order')
 @Controller('orders')
 export class OrderController {
-  constructor(private readonly service: OrderService) {}
+  private readonly momoSuccessRedirectBase: URL
+  private readonly momoFailRedirectBase: URL
+
+  constructor(private readonly service: OrderService) {
+    this.momoSuccessRedirectBase = new URL(envConfig.frontendSuccessUrl)
+    this.momoFailRedirectBase = new URL(envConfig.frontendFailUrl)
+  }
+
+  /**
+   * Build URL redirect for frontend with query params.
+   */
+  private buildRedirectUrl(base: URL, params: Record<string, string | number>): string {
+    const url = new URL(base.toString())
+
+    Object.entries(params).forEach(([key, value]) => {
+      url.searchParams.set(key, String(value))
+    })
+
+    return url.toString()
+  }
 
   /**
    * Initialize a buy-now MoMo payment for a single course.
@@ -84,19 +114,27 @@ export class OrderController {
    * MoMo return (redirect after user action on MoMo page).
    *
    * - Verifies query signature.
-   * - Updates order to Processing (resultCode=0), Cancelled (1006), or Failed (others).
-   * - DOES NOT grant course; IPN will finalize to Paid.
-   *
-   * Returns: `{ status: 'Processing' | 'Cancelled' | 'Failed', orderNumber: string }`
+   * - Updates order status (Paid/Cancelled/Failed).
+   * - Redirect to frontend:
+   *   - Success: FRONTEND_SUCCESS_URL
+   *   - Fail/Cancel: FRONTEND_FAIL_URL
    */
   @Get('momo/return')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'MoMo return',
     description:
-      'Handle user redirect from MoMo with query params; verify signature and update a temporary order status for UI.',
+      'Handle user redirect from MoMo with query params; verify signature and then redirect to frontend.',
   })
-  momoReturn(@Query() q: MomoReturnDTO) {
-    return this.service.handleMomoReturn(q)
+  async momoReturn(@Query() q: MomoReturnDTO, @Res() res: Response) {
+    const { status, orderNumber } = await this.service.handleMomoReturn(q)
+
+    const isPaid = String(status).toLowerCase() === 'paid'
+
+    const redirectUrl = isPaid
+      ? this.buildRedirectUrl(this.momoSuccessRedirectBase, { orderNumber })
+      : this.buildRedirectUrl(this.momoFailRedirectBase, { orderNumber, status })
+
+    return res.redirect(redirectUrl)
   }
 }

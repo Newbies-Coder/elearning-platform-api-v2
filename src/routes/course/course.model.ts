@@ -34,6 +34,11 @@ export const CreateCourseSchema = z
       .url({ message: COURSE_ERR.THUMBNAIL_INVALID })
       .optional(),
 
+    videoUrl: z
+      .string({ invalid_type_error: COURSE_ERR.VIDEO_URL_INVALID })
+      .url({ message: COURSE_ERR.VIDEO_URL_INVALID })
+      .optional(),
+
     categoryId: z
       .number({ invalid_type_error: COURSE_ERR.CATEGORY_ID_INVALID })
       .int({ message: COURSE_ERR.CATEGORY_ID_INVALID })
@@ -80,6 +85,7 @@ export const GetCourseResSchema = BaseIdSchema.extend({
   title: z.string().min(1).describe('Course title'),
   description: z.string().nullable().optional().describe('Optional course description'),
   thumbnail: z.string().url().nullable().optional().describe('Optional thumbnail URL'),
+  videoUrl: z.string().url().nullable().optional().describe('Optional course video URL'),
   categoryId: z.number().int().positive().nullable().optional().describe('Optional category ID'),
   price: z.number().min(0).describe('Course price (must be non-negative)'),
   isFree: z.boolean().describe('Is the course free?'),
@@ -131,6 +137,61 @@ export const CourseBuilderResSchema = z.object({
   lessonCount: z.number().int().nonnegative().describe('Number of lessons'),
 })
 
+/**
+ * CLIENT: Enrolled course list (for "My courses" page)
+ */
+
+// teacher info (mapped Course.createdBy to User)
+export const EnrolledCourseTeacherSchema = z.object({
+  id: z.number().describe('Teacher / creator user id'),
+  name: z.string().describe('Teacher name'),
+  avatar: z.string().nullable().describe('Teacher avatar URL'),
+})
+
+// category info
+export const EnrolledCourseCategorySchema = z.object({
+  id: z.number().describe('Category id'),
+  name: z.string().describe('Category name'),
+})
+
+// enrollment progress info for a course of user
+export const EnrollmentProgressSchema = z.object({
+  status: z.string().describe('Enrollment status enum'),
+  progress: z.number().int().min(0).max(100).describe('Progress percent (0-100)'),
+  completedLessonCount: z.number().int().nonnegative().describe('Number of completed lessons'),
+  totalLessons: z.number().int().nonnegative().describe('Total lessons in this course'),
+  enrolledAt: z.date().nullable().describe('When the user enrolled into this course'),
+})
+
+// a item in list courses enrollment
+export const EnrolledCourseItemSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  description: z.string().nullable(),
+  thumbnail: z.string().nullable(),
+  category: EnrolledCourseCategorySchema.nullable(),
+  teacher: EnrolledCourseTeacherSchema.nullable(),
+  enrollment: EnrollmentProgressSchema,
+})
+
+export const PublicCourseDetailSchema = GetCourseResSchema.omit({
+  categoryId: true,
+}).extend({
+  category: EnrolledCourseCategorySchema.nullable(),
+  teacher: EnrolledCourseTeacherSchema.nullable(),
+})
+
+// Query pagination for list enrolled course
+export const ListEnrolledCourseQuerySchema = PaginationQuerySchema
+
+// Response list enrolled course (pagination)
+export const ListEnrolledCourseResSchema = PaginationResBaseSchema.extend({
+  items: z.array(EnrolledCourseItemSchema),
+})
+export const PublicCourseListResSchema = PaginationResBaseSchema.extend({
+  items: z.array(PublicCourseDetailSchema),
+})
+export const CourseStudyResSchema = EnrolledCourseItemSchema
 // ==== Types ====
 export type CreateCourseType = z.infer<typeof CreateCourseSchema>
 export type CreateCourseResType = z.infer<typeof CreateCourseResSchema>
@@ -142,3 +203,14 @@ export type ListCourseResType = z.infer<typeof ListCourseResSchema>
 export type UpdateCourseStatusType = z.infer<typeof UpdateCourseStatusSchema>
 export type UpdateCourseStatusResType = z.infer<typeof UpdateCourseStatusResSchema>
 export type CourseBuilderResType = z.infer<typeof CourseBuilderResSchema>
+
+// client types
+export type EnrolledCourseTeacherType = z.infer<typeof EnrolledCourseTeacherSchema>
+export type EnrolledCourseCategoryType = z.infer<typeof EnrolledCourseCategorySchema>
+export type EnrollmentProgressType = z.infer<typeof EnrollmentProgressSchema>
+export type EnrolledCourseItemType = z.infer<typeof EnrolledCourseItemSchema>
+export type ListEnrolledCourseQueryType = z.infer<typeof ListEnrolledCourseQuerySchema>
+export type ListEnrolledCourseResType = z.infer<typeof ListEnrolledCourseResSchema>
+export type CourseStudyResType = z.infer<typeof CourseStudyResSchema>
+export type PublicCourseDetailType = z.infer<typeof PublicCourseDetailSchema>
+export type PublicCourseListResType = z.infer<typeof PublicCourseListResSchema>

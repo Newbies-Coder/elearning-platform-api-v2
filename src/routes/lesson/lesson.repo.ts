@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
 import { ValidationService } from 'src/shared/services/validation.service'
 import { Prisma } from '@prisma/client'
@@ -9,6 +9,10 @@ import {
   UpdateLessonType,
   LessonResType,
   ListLessonsResType,
+  LessonStudyItemType,
+  ListLessonsStudyQueryType,
+  ListLessonsStudyResType,
+  LessonStudyDetailType,
 } from './lesson.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 import {
@@ -18,6 +22,32 @@ import {
 } from 'src/shared/constants/lesson-error.constant'
 import { LESSON_PUBLIC_SELECT } from 'src/shared/constants/lesson.select'
 import { Logger } from '@nestjs/common'
+import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+// Select shape for STUDY list endpoint
+const LESSON_STUDY_LIST_SELECT = {
+  id: true,
+  title: true,
+  lessonOrder: true,
+  isPreviewable: true,
+}
+
+// Select shape for STUDY detail endpoint
+const LESSON_STUDY_DETAIL_SELECT = {
+  id: true,
+  chapterId: true,
+  title: true,
+  videoUrl: true,
+  documentUrl: true,
+  lessonOrder: true,
+  isPreviewable: true,
+  createdAt: true,
+  updatedAt: true,
+  module: {
+    select: {
+      courseId: true,
+    },
+  },
+}
 
 @Injectable()
 export class LessonRepository {
@@ -87,6 +117,138 @@ export class LessonRepository {
       _max: { lessonOrder: true },
     })
     return (aggregate._max.lessonOrder ?? 0) + 1
+  }
+
+  /**
+   * Ensures the user is enrolled in the course that owns the given module.
+   *
+   * Used for client/study endpoints (learner view).
+   *
+   * @param userId - Current user id
+   * @param moduleId - Module id (chapterId)
+   * @returns courseId of the module
+   * @throws ModuleNotFoundOrForbiddenException if module/course not found
+   * @throws BadRequestException if user is not enrolled in the course
+   */
+  private async ensureUserEnrolledInModuleCourse(userId: number, moduleId: number): Promise<number> {
+    await this.validation.validateUserStatus(userId)
+
+    const module = await this.prisma.module.findFirst({
+      where: {
+        id: moduleId,
+        isDelete: false,
+        course: { isDelete: false },
+      },
+      select: {
+        id: true,
+        courseId: true,
+      },
+    })
+
+    if (!module) {
+      throw ModuleNotFoundOrForbiddenException
+    }
+
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: {
+        userId,
+        courseId: module.courseId,
+        isDelete: false,
+      },
+      select: { id: true },
+    })
+
+    if (!enrollment) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_ENROLLED)
+    }
+
+    return module.courseId
+  }
+
+  /**
+   * Loads a completion set (lessonId) for the given user and module.
+   *
+   * @param userId - Current user id
+   * @param moduleId - Module id (chapterId)
+   */
+  private async getCompletionSetForModule(userId: number, moduleId: number): Promise<Set<number>> {
+    const completions = await this.prisma.lessonCompletion.findMany({
+      where: {
+        userId,
+        isDelete: false,
+        lesson: {
+          chapterId: moduleId,
+          deletedAt: null,
+        },
+      },
+      select: {
+        lessonId: true,
+      },
+    })
+
+    return new Set<number>(completions.map((c) => c.lessonId))
+  }
+
+  /**
+   * Maps a raw lesson record into a LessonStudyItemType with completion flag.
+   */
+  private mapLessonToStudyItem(
+    lesson: Prisma.LessonGetPayload<{ select: typeof LESSON_STUDY_LIST_SELECT }>,
+    completedSet: Set<number>,
+  ): LessonStudyItemType {
+    return {
+      id: lesson.id,
+      title: lesson.title,
+      lessonOrder: lesson.lessonOrder,
+      isPreviewable: lesson.isPreviewable,
+      isCompleted: completedSet.has(lesson.id),
+    }
+  }
+
+  /**
+   * Validates enrollment and fetches a lesson with its courseId for study detail.
+   *
+   * @param userId - Current user id
+   * @param lessonId - Lesson id
+   */
+  private async getLessonWithCourseForStudy(
+    userId: number,
+    lessonId: number,
+  ): Promise<Prisma.LessonGetPayload<{ select: typeof LESSON_STUDY_DETAIL_SELECT }>> {
+    await this.validation.validateUserStatus(userId)
+
+    const lesson = await this.prisma.lesson.findFirst({
+      where: {
+        id: lessonId,
+        deletedAt: null,
+        module: {
+          isDelete: false,
+          course: {
+            isDelete: false,
+          },
+        },
+      },
+      select: LESSON_STUDY_DETAIL_SELECT,
+    })
+
+    if (!lesson) {
+      throw LessonNotFoundOrForbiddenException
+    }
+
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: {
+        userId,
+        courseId: lesson.module.courseId,
+        isDelete: false,
+      },
+      select: { id: true },
+    })
+
+    if (!enrollment) {
+      throw new BadRequestException(ERROR_MESSAGE.COURSE.NOT_ENROLLED)
+    }
+
+    return lesson
   }
 
   /**
@@ -243,5 +405,77 @@ export class LessonRepository {
       this.prisma.lesson.count({ where }),
     ])
     return { items, total, skip: query.skip, take: query.take }
+  }
+
+  async listLessonsForStudy(
+    userId: number,
+    moduleId: number,
+    query: PaginationQueryType,
+  ): Promise<ListLessonsStudyResType> {
+    // Ensure module exists and the user is enrolled in the parent course
+    await this.ensureUserEnrolledInModuleCourse(userId, moduleId)
+
+    const where: Prisma.LessonWhereInput = {
+      chapterId: moduleId,
+      deletedAt: null,
+    }
+
+    // Fetch lessons, total count, and completion set at the same time
+    const [lessons, total, completedSet] = await Promise.all([
+      this.prisma.lesson.findMany({
+        where,
+        select: LESSON_STUDY_LIST_SELECT,
+        orderBy: { lessonOrder: 'asc' },
+        skip: query.skip,
+        take: query.take,
+      }),
+
+      this.prisma.lesson.count({ where }),
+
+      this.getCompletionSetForModule(userId, moduleId),
+    ])
+
+    return {
+      items: lessons.map((item) => ({
+        ...item,
+        isCompleted: completedSet.has(item.id),
+      })),
+      total,
+      skip: query.skip,
+      take: query.take,
+    }
+  }
+
+  /**
+   * CLIENT STUDY: Get lesson detail for a learner.
+   *
+   * - User must be active and enrolled in the course that owns the lesson.
+   * - Returns full lesson metadata plus `isCompleted` flag.
+   */
+  async getLessonDetailForStudy(userId: number, lessonId: number): Promise<LessonStudyDetailType> {
+    // Validate lesson and enrollment, then get lesson + course info
+    const lesson = await this.getLessonWithCourseForStudy(userId, lessonId)
+
+    const completion = await this.prisma.lessonCompletion.findFirst({
+      where: {
+        userId,
+        lessonId,
+        isDelete: false,
+      },
+      select: { id: true },
+    })
+
+    return {
+      id: lesson.id,
+      chapterId: lesson.chapterId,
+      title: lesson.title,
+      videoUrl: lesson.videoUrl,
+      documentUrl: lesson.documentUrl,
+      lessonOrder: lesson.lessonOrder,
+      isPreviewable: lesson.isPreviewable,
+      createdAt: lesson.createdAt,
+      updatedAt: lesson.updatedAt,
+      isCompleted: !!completion,
+    }
   }
 }
