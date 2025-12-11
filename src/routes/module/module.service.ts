@@ -8,6 +8,8 @@ import {
   ListModulesResType,
   ListModuleStudyQueryType,
   ListModuleStudyResType,
+  ListModuleQuizQueryType,
+  ListModuleQuizResType,
 } from './module.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 
@@ -77,11 +79,7 @@ export class ModuleService {
    * @throws NotFoundException if the course does not exist
    * @throws ForbiddenException if the user cannot access the course
    */
-  async listModules(
-    userId: number,
-    courseId: number,
-    query: PaginationQueryType,
-  ): Promise<ListModulesResType> {
+  async listModules(userId: number, courseId: number, query: PaginationQueryType): Promise<ListModulesResType> {
     return this.repo.listModules(userId, courseId, query)
   }
 
@@ -104,5 +102,24 @@ export class ModuleService {
     query: ListModuleStudyQueryType,
   ): Promise<ListModuleStudyResType> {
     return this.repo.listModulesForStudy(userId, courseId, query)
+  }
+  /**
+   * CLIENT: Retrieves quizzes of a module for study view.
+   *
+   * - Requires the user to be active and enrolled in the course.
+   * - Returns quizzes under the given module so learner can click and start.
+   *
+   * @param userId - ID of the authenticated learner
+   * @param courseId - ID of the course being studied
+   * @param moduleId - ID of the module
+   * @param query - Pagination query (skip, take)
+   */
+  async listModuleQuizzesForStudy(
+    userId: number,
+    courseId: number,
+    moduleId: number,
+    query: ListModuleQuizQueryType,
+  ): Promise<ListModuleQuizResType> {
+    return this.repo.listQuizzesForModuleStudy(userId, courseId, moduleId, query)
   }
 }

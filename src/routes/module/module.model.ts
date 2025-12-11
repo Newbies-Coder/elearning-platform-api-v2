@@ -34,7 +34,10 @@ export const CreateModuleResSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 })
-
+export const ModuleQuizResultSchema = z.object({
+  score: z.number(),
+  submitted_at: z.date().nullable(), 
+})
 export const UpdateModuleSchema = CreateModuleSchema.partial().strict()
 export const UpdateModuleResSchema = CreateModuleResSchema
 
@@ -70,6 +73,22 @@ export const ListModuleStudyResSchema = PaginationResBaseSchema.extend({
   items: z.array(ModuleStudyItemSchema),
 })
 
+
+export const ModuleQuizItemSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  description: z.string().nullable(),
+  status: z.string().describe('Quiz status (e.g. Draft, Published, ...)'),
+  quiz_result: ModuleQuizResultSchema.nullable().optional(),
+})
+
+export const ListModuleQuizQuerySchema = PaginationQuerySchema
+
+export const ListModuleQuizResSchema = PaginationResBaseSchema.extend({
+  items: z.array(ModuleQuizItemSchema),
+})
+
+
 export type CreateModuleType = z.infer<typeof CreateModuleSchema>
 export type CreateModuleResType = z.infer<typeof CreateModuleResSchema>
 export type UpdateModuleType = z.infer<typeof UpdateModuleSchema>
@@ -80,3 +99,8 @@ export type ListModulesResType = z.infer<typeof ListModulesResSchema>
 export type ModuleStudyItemType = z.infer<typeof ModuleStudyItemSchema>
 export type ListModuleStudyQueryType = z.infer<typeof ListModuleStudyQuerySchema>
 export type ListModuleStudyResType = z.infer<typeof ListModuleStudyResSchema>
+
+export type ModuleQuizItemType = z.infer<typeof ModuleQuizItemSchema>
+export type ListModuleQuizQueryType = z.infer<typeof ListModuleQuizQuerySchema>
+export type ListModuleQuizResType = z.infer<typeof ListModuleQuizResSchema>
+export type ModuleQuizResultType = z.infer<typeof ModuleQuizResultSchema>;
