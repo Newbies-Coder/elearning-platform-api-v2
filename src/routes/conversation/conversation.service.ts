@@ -7,13 +7,15 @@ import {
 } from './conversation.model'
 import {
   AtLeastOneFieldMustBeProvidedConversationException,
+  DirectConversationMustUseTeacherEndpointException,
   InternalCreateConversationErrorException,
   InternalCreateMessageErrorException,
   InternalUpdateConversationErrorException,
+  UserMustFollowTeacherToChatException,
 } from './conversation.error'
 import { ConversationRepository } from './conversation.repo'
 import { ConversationGateway } from './conversation.gateway'
-import { MessageType } from '@prisma/client'
+import { ConversationType, MessageType } from '@prisma/client'
 import { JoinRequestStatus } from 'src/shared/constants/conversation.constant'
 
 @Injectable()
@@ -344,5 +346,21 @@ export class ConversationService {
       actedBy: moderatorId,
     })
     return res
+  }
+
+  async getOrCreateDirectWithTeacher(userId: number, teacherId: number) {
+    await this.conservationRepository.assertUserFollowsTeacher(userId, teacherId)
+
+    const teacherUserId = await this.conservationRepository.getTeacherUserId(teacherId)
+    if (!teacherUserId) throw UserMustFollowTeacherToChatException
+
+    const existing = await this.conservationRepository.findDirectBetweenUsers(userId, teacherUserId)
+
+    if (existing) {
+      await this.conservationRepository.unhideParticipant(existing.id, userId)
+      return existing
+    }
+
+    return this.createConversation({ type: ConversationType.DIRECT, participantIds: [teacherUserId] }, userId)
   }
 }

@@ -1,4 +1,10 @@
-import { BadRequestException, InternalServerErrorException, NotFoundException, UnprocessableEntityException, ForbiddenException } from '@nestjs/common'
+import {
+  BadRequestException,
+  InternalServerErrorException,
+  NotFoundException,
+  UnprocessableEntityException,
+  ForbiddenException,
+} from '@nestjs/common'
 
 export const ConversationNotFoundException = new NotFoundException({
   message: 'Error.ConversationNotFound',
@@ -38,4 +44,14 @@ export const InternalUpdateConversationErrorException = new InternalServerErrorE
 export const InternalCreateMessageErrorException = new InternalServerErrorException({
   message: 'Error.InternalCreateMessageError',
   path: 'messages',
+})
+
+export const UserMustFollowTeacherToChatException = new ForbiddenException({
+  message: 'Error.UserMustFollowTeacherToChat',
+  path: 'conversations',
+})
+
+export const DirectConversationMustUseTeacherEndpointException = new BadRequestException({
+  message: 'Error.DirectConversationMustUseTeacherEndpoint',
+  path: 'conversations',
 })
