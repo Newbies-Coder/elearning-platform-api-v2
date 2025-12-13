@@ -10,6 +10,7 @@ import { ApiTags, ApiOperation, ApiBody, ApiParam, ApiQuery } from '@nestjs/swag
 import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
 import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
 import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
+import { FeedbackStatus, FeedbackType } from 'src/shared/constants/feedback.constant'
 
 @ApiTags('Feedback')
 @Controller('feedback')
@@ -66,7 +67,8 @@ export class FeedbackController {
   })
   @ApiQuery({ name: 'skip', required: false, type: Number, description: 'Records to skip' })
   @ApiQuery({ name: 'take', required: false, type: Number, description: 'Records to take' })
-  @ApiQuery({ name: 'status', required: false, type: String, description: 'Filter by status (if applicable)' })
+  @ApiQuery({ name: 'status', required: false, enum: FeedbackStatus, description: 'Filter by status (if applicable)' })
+  @ApiQuery({ name: 'feedbackType', required: false, enum: FeedbackType, description: 'Filter by feedbackType' })
   @ZodSerializerDto(GetFeedbacksResDTO)
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FEEDBACK.LIST, GetFeedbacksResDTO)
   async adminList(@Query() query: GetAdminFeedbackQueryDTO) {

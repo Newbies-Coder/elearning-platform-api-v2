@@ -15,7 +15,7 @@ import { HashtagService } from './hashtag.service'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
 import { ZodSerializerDto } from 'nestjs-zod'
-import { CreateHashtagDTO, HashtagResDTO, UpdateHashtagDTO } from './dto/hashtag.dto'
+import { CreateHashtagDTO, GetHashtagsResDTO, HashtagResDTO, UpdateHashtagDTO } from './dto/hashtag.dto'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { parseSkipTake } from 'src/shared/utils/pagination.util'
 import { ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger'
@@ -93,8 +93,8 @@ export class HashtagController {
   })
   @ApiQuery({ name: 'skip', required: false, type: Number, description: 'Number of records to skip' })
   @ApiQuery({ name: 'take', required: false, type: Number, description: 'Number of records to take' })
-  @ZodSerializerDto(HashtagResDTO)
-  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.HASHTAG.LIST, HashtagResDTO)
+  @ZodSerializerDto(GetHashtagsResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.HASHTAG.LIST, GetHashtagsResDTO)
   list(@Query('skip') skip?: string, @Query('take') take?: string) {
     const { skip: s, take: t } = parseSkipTake(skip, take)
     return this.hashtagService.listHashtags(s, t)

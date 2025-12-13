@@ -123,6 +123,7 @@ const EnvSchema = z.object({
   APP_BASE_URL: z.string().url({ message: 'APP_BASE_URL must be a valid URL' }),
   MOMO_REDIRECT_URL: z.string().url({ message: 'MOMO_REDIRECT_URL must be a valid URL' }),
   MOMO_IPN_URL: z.string().url({ message: 'MOMO_IPN_URL must be a valid URL' }),
+  ELASTICSEARCH: z.string().url(),
   FRONTEND_SUCCESS_URL: z.string().url({ message: 'FRONTEND_SUCCESS_URL must be a valid URL' }),
   FRONTEND_FAIL_URL: z.string().url({ message: ' FRONTEND_FAIL_URL must be a valid URL' }),
 })
@@ -198,6 +199,7 @@ export const envConfig = {
     redirectUrl: parsedEnv.data.MOMO_REDIRECT_URL,
     ipnUrl: parsedEnv.data.MOMO_IPN_URL,
   },
+  elasticSearch: parsedEnv.data.ELASTICSEARCH,
   frontendSuccessUrl: parsedEnv.data.FRONTEND_SUCCESS_URL,
   frontendFailUrl: parsedEnv.data.FRONTEND_FAIL_URL,
 }
