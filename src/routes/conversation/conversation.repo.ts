@@ -10,7 +10,9 @@ import {
 import { PAGINATION } from 'src/shared/constants/pagination.constant'
 import {
   ConversationNotFoundException,
+  DirectConversationMustUseTeacherEndpointException,
   MessageNotFoundException,
+  UserMustFollowTeacherToChatException,
   UserNotInConversationException,
 } from './conversation.error'
 import { ConversationType, MessageType, ParticipantRole, Prisma } from '@prisma/client'
@@ -84,6 +86,9 @@ export class ConversationRepository {
    * @returns Newly created conversation record
    */
   async createConversation(data: CreateConversationBodyType, createdById: number): Promise<ConversationResponseType> {
+    if (data.type === ConversationType.DIRECT) {
+      throw DirectConversationMustUseTeacherEndpointException
+    }
     const participantIds = new Set([...data.participantIds, createdById])
     return this.prismaService.$transaction(async (tx) => {
       return tx.conversation.create({
@@ -645,4 +650,73 @@ export class ConversationRepository {
 
     return { conversationId, removedUserId: targetUserId }
   }
+
+  async assertUserFollowsTeacher(userId: number, teacherId: number) {
+    const follow = await this.prismaService.follower.findFirst({
+      where: {
+        userId,
+        teacherId,
+        deletedAt: null,
+        teacher: { deletedAt: null },
+      },
+      select: { id: true },
+    })
+
+    if (!follow) throw UserMustFollowTeacherToChatException
+  }
+
+  async getTeacherUserId(teacherId: number): Promise<number | null> {
+    const teacher = await this.prismaService.teacher.findFirst({
+      where: { id: teacherId, deletedAt: null },
+      select: { userId: true },
+    })
+
+    return teacher?.userId ?? null
+  }
+
+  async findDirectBetweenUsers(userAId: number, userBId: number) {
+    return this.prismaService.conversation.findFirst({
+      where: {
+        type: ConversationType.DIRECT,
+        participants: { some: { userId: userAId } },
+        AND: [
+          { participants: { some: { userId: userBId } } },
+          { participants: { every: { userId: { in: [userAId, userBId] } } } },
+        ],
+      },
+      select: CONVERSATION_DEFAULT_SELECT,
+    })
+  }
+
+  async unhideParticipant(conversationId: number, userId: number) {
+    return this.prismaService.conversationParticipant.update({
+      where: { conversationId_userId: { conversationId, userId } },
+      data: { hiddenAt: null, updatedAt: new Date() },
+      select: { conversationId: true, userId: true, hiddenAt: true },
+    })
+  }
+
+  /**
+ * Only this method can create DIRECT (teacher chat)
+ * participants are 2 users: (userId, teacherUserId)
+ */
+async createDirectConversationForTeacher(userId: number, teacherUserId: number): Promise<ConversationResponseType> {
+  const participantIds = new Set([userId, teacherUserId])
+
+  return this.prismaService.conversation.create({
+    data: {
+      type: ConversationType.DIRECT,
+      title: null,
+      description: null,
+      createdById: userId,
+      participants: {
+        create: Array.from(participantIds).map((uid) => ({
+          userId: uid,
+          role: uid === userId ? ParticipantRole.MODERATOR : ParticipantRole.MEMBER,
+        })),
+      },
+    },
+    select: CONVERSATION_DEFAULT_SELECT,
+  })
+}
 }

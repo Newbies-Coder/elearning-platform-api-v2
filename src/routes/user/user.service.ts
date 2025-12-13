@@ -21,4 +21,8 @@ export class UserService {
   async listTeachers(query: TeacherListQueryType): Promise<TeacherListResType> {
     return await this.userRepository.listTeachers(query)
   }
+
+  async ensureTeacher(userId: number) {
+    return this.userRepository.ensureTeacher(userId)
+  }
 }

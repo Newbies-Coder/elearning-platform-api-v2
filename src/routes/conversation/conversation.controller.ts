@@ -647,4 +647,14 @@ export class ConversationController {
   ) {
     return this.conversationService.kickMember(conversationId, moderatorId, targetUserId)
   }
+
+  @Post('direct/teacher/:teacherId')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Open chat with teacher (follow required)' })
+  @ApiParam({ name: 'teacherId', type: Number })
+  @ZodSerializerDto(ConversationResDTO)
+  openDirectWithTeacher(@Param('teacherId', ParseIntPipe) teacherId: number, @ActiveUser('userId') userId: number) {
+    return this.conversationService.getOrCreateDirectWithTeacher(userId, teacherId)
+  }
 }

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Query } from '@nestjs/common'
+import { Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Query } from '@nestjs/common'
 import { UserService } from './user.service'
 import { Auth, IsPublic } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
@@ -45,5 +45,22 @@ export class UserController {
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.USER.TEACHER_LIST, TeacherListResDTO)
   async listTeachers(@Query() query: TeacherListQueryDTO) {
     return this.userService.listTeachers(query)
+  }
+
+  @Auth([AuthTypes.BEARER])
+  @Post(':userId/ensure-teacher')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Ensure teacher record for Seller user',
+    description:
+      'If user has Seller role, create or return existing Teacher record linked by userId.',
+  })
+  @ApiParam({ name: 'userId', type: Number, description: 'User ID' })
+  async ensureTeacher(@Param('userId', ParseIntPipe) userId: number) {
+    const teacher = await this.userService.ensureTeacher(userId)
+    return {
+      message: 'Teacher ensured',
+      teacher,
+    }
   }
 }

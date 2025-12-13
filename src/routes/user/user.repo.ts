@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable } from '@nestjs/common'
 import { PrismaService } from 'src/shared/services/prisma.service'
-import { PublicProfileResType, TeacherListQueryType, TeacherListResType } from './user.model'
+import { PublicProfileResType, TeacherListQueryType, TeacherListResType, TeacherPublicItem } from './user.model'
 
 import { PUBLIC_PROFILE_FIELDS, PublicField } from 'src/shared/constants/user.constant'
 import { UserStatus } from 'src/shared/constants/auth.constant'
 import { RoleName } from 'src/shared/constants/role.constant'
+import { UserNotFoundException } from './user.error'
 
 @Injectable()
 export class UserRepository {
@@ -45,8 +46,8 @@ export class UserRepository {
       status: UserStatus.ACTIVE,
 
       role: {
-        name: RoleName.Seller, 
-        isActive: true, 
+        name: RoleName.Seller,
+        isActive: true,
       },
     }
 
@@ -62,5 +63,37 @@ export class UserRepository {
     ])
 
     return { items, total, skip: query.skip, take: query.take }
+  }
+
+  async ensureTeacher(userId: number): Promise<TeacherPublicItem> {
+    const user = await this.prismaService.user.findUnique({
+      where: { id: userId, deletedAt: null },
+      include: { role: true },
+    })
+
+    if (!user) {
+      throw UserNotFoundException
+    }
+
+    if (user.role?.name !== RoleName.Seller) {
+      throw new BadRequestException('User does not have Seller role')
+    }
+
+    await this.prismaService.teacher.upsert({
+      where: { userId: user.id },
+      update: {},
+      create: {
+        userId: user.id,
+        bio: '',
+        specialization: '',
+        experience: '',
+      },
+    })
+
+    return {
+      id: user.id,
+      fullname: user.fullname,
+      avatar: user.avatar,
+    }
   }
 }
