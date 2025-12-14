@@ -26,6 +26,7 @@ import {
   ReactionDTO,
   SendMessageDTO,
   UpdateConversationDTO,
+  PendingMemberResDTO,
 } from './dto/conversation.dto'
 import { ActiveUser } from 'src/shared/decorator/active-user.decorator'
 import { parseSkipTake } from 'src/shared/utils/pagination.util'
@@ -44,6 +45,7 @@ import {
 import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { CloudinaryService } from 'src/shared/services/cloudinary.service'
+import z from 'zod'
 
 /**
  * Simple DTO used to describe the response of upload endpoints.
@@ -178,7 +180,6 @@ export class ConversationController {
   })
   @ApiParam({ name: 'id', type: Number, description: 'Conversation ID' })
   @ApiBody({ type: SendMessageDTO })
-  @ZodSerializerDto(MessageResDTO)
   @ApiStandardResponses(HttpStatusCode.CREATED, RESPONSE_MESSAGES.CONVERSATION.MESSAGE_SENT, MessageResDTO)
   @ZodSerializerDto(MessageResDTO)
   sendMessage(
@@ -656,5 +657,18 @@ export class ConversationController {
   @ZodSerializerDto(ConversationResDTO)
   openDirectWithTeacher(@Param('teacherId', ParseIntPipe) teacherId: number, @ActiveUser('userId') userId: number) {
     return this.conversationService.getOrCreateDirectWithTeacher(userId, teacherId)
+  }
+
+  @Get(':id/pending-members')
+  @Auth([AuthTypes.BEARER])
+  @ApiOperation({ summary: 'List pending members (MODERATOR only)' })
+  listPendingMembers(
+    @Param('id', ParseIntPipe) conversationId: number,
+    @ActiveUser('userId') userId: number,
+    @Query('skip') skip?: string,
+    @Query('take') take?: string,
+  ) {
+    const { skip: s, take: t } = parseSkipTake(skip, take)
+    return this.conversationService.listPendingMembers(conversationId, userId, s, t)
   }
 }

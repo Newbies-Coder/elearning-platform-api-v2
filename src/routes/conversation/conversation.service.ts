@@ -299,24 +299,39 @@ export class ConversationService {
    * - MEMBER: creates a pending request (approved = false)
    */
   async inviteMember(conversationId: number, inviterId: number, targetUserId: number) {
-    const res = await this.conservationRepository.inviteMember(conversationId, inviterId, targetUserId)
+    try {
+      const res = await this.conservationRepository.inviteMember(conversationId, inviterId, targetUserId)
 
-    if (res.approved) {
-      this.conversationGateway.io.to(`conv-${conversationId}`).emit('memberInvited', {
-        conversationId,
-        invitedBy: inviterId,
-        userId: targetUserId,
-        approved: true,
-      })
-    } else {
-      this.conversationGateway.io.to(`conv-${conversationId}`).emit('joinRequestCreated', {
-        conversationId,
-        requesterId: inviterId,
-        invitedUserId: targetUserId,
-        status: JoinRequestStatus,
-      })
+      if (res.approved) {
+        this.conversationGateway.io.to(`conv-${conversationId}`).emit('memberInvited', {
+          conversationId,
+          invitedBy: inviterId,
+          userId: targetUserId,
+          approved: true,
+        })
+
+        this.conversationGateway.io.to(`user-${targetUserId}`).emit('memberInvited', {
+          conversationId,
+          invitedBy: inviterId,
+          userId: targetUserId,
+          approved: true,
+        })
+      } else {
+        const payload = {
+          conversationId,
+          requesterId: inviterId,
+          invitedUserId: targetUserId,
+          status: JoinRequestStatus.PENDING,
+        }
+
+        this.conversationGateway.io.to(`conv-${conversationId}`).emit('joinRequestCreated', payload)
+        this.conversationGateway.io.to(`user-${targetUserId}`).emit('joinRequestCreated', payload)
+      }
+      return res
+    } catch (e) {
+      if (e instanceof HttpException) throw e
+      throw InternalCreateConversationErrorException
     }
-    return res
   }
 
   async approveJoinRequest(requestId: number, moderatorId: number, approve: boolean) {
@@ -362,5 +377,9 @@ export class ConversationService {
     }
 
     return this.createConversation({ type: ConversationType.DIRECT, participantIds: [teacherUserId] }, userId)
+  }
+
+  async listPendingMembers(conversationId: number, userId: number, skip: number, take: number) {
+    return this.conservationRepository.listPendingMembers(conversationId, userId, skip, take)
   }
 }

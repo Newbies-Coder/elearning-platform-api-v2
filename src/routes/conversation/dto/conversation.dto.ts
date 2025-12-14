@@ -8,6 +8,8 @@ import {
   SendMessageBodySchema,
   UpdateConversationBodySchema,
   ListMessagesFilterSchema,
+  PendingMemberResSchema,
+  PendingMemberListResSchema,
 } from '../conversation.model'
 
 export class CreateConversationDTO extends createZodDto(CreateConversationBodySchema) {}
@@ -20,3 +22,4 @@ export class SendMessageDTO extends createZodDto(SendMessageBodySchema) {}
 export class ReactionDTO extends createZodDto(ReactionBodySchema) {}
 export class ListMessagesQueryDTO extends createZodDto(ListMessagesQuerySchema) {}
 export class ListMessagesFilterDTO extends createZodDto(ListMessagesFilterSchema) {}
+export class PendingMemberResDTO extends createZodDto(PendingMemberListResSchema) {}

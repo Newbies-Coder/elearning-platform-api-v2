@@ -153,6 +153,8 @@ model User {
   createConversationByUser    Conversation[]            @relation("createConversationByUser")
   updateConversationByUser    Conversation[]            @relation("updateConversationByUser")
   userConversationParticipant ConversationParticipant[] @relation("userConversationParticipant")
+  joinRequestsSent            ConversationJoinRequest[] @relation("JoinRequestRequester")
+  joinRequestsReceived        ConversationJoinRequest[] @relation("JoinRequestInvitedUser")
   senderMessage               Message[]                 @relation("senderMessage")
   deleteMessagenByUser        Message[]                 @relation("deleteMessagenByUser")
   messageReadByUser           MessageRead[]             @relation("messageReadByUser")
@@ -1460,6 +1462,12 @@ model ConversationJoinRequest {
   updatedAt      DateTime          @updatedAt
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  requester    User         @relation("JoinRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  invitedUser  User         @relation("JoinRequestInvitedUser", fields: [invitedUserId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([invitedUserId])
+  @@index([status])
 }
 
 model Message {
@@ -1559,7 +1567,6 @@ model FileUpload {
   @@index([mimeType], name: "file_type_index")
   @@index([createdAt], name: "file_created_index")
 }
-
 
 /// ===== Q&A Module =====
 model QaThread {
@@ -1942,5 +1949,3 @@ enum JoinRequestStatus {
   APPROVED
   REJECTED
 }
-
-
