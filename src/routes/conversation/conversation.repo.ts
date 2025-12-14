@@ -35,6 +35,13 @@ export const CONVERSATION_DEFAULT_SELECT = {
   updatedById: true,
 } as const
 
+export const PENDING_MEMBER_DEFAULT_SELECT = {
+  id: true,
+  fullname: true,
+  email: true,
+  avatar: true,
+} as const
+
 export const MESSAGE_DEFAULT_SELECT = {
   id: true,
   conversationId: true,
@@ -254,7 +261,7 @@ export class ConversationRepository {
       data: {
         conversationId,
         senderId: userId,
-        content: body.content,
+        content: body.content ?? '',
         messageType: body.messageType,
         replyToMessageId: body.replyToMessageId ?? null,
         attachments: body.attachments ?? undefined,
@@ -575,6 +582,14 @@ export class ConversationRepository {
 
   async inviteMember(conversationId: number, inviterId: number, targetUserId: number) {
     await this.verifyMember(conversationId, inviterId)
+
+    const targetUser = await this.prismaService.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true },
+    })
+    if (!targetUser) {
+      throw new BadRequestException('Target user not found')
+    }
     const existing = await this.prismaService.conversationParticipant.findUnique({
       where: { conversationId_userId: { conversationId, userId: targetUserId } },
     })
@@ -599,12 +614,25 @@ export class ConversationRepository {
         userId: targetUserId,
         approved: true,
       }
-    } else {
-      await this.prismaService.conversationJoinRequest.create({
-        data: { conversationId, requesterId: inviterId, invitedUserId: targetUserId },
-      })
+    }
+    const pending = await this.prismaService.conversationJoinRequest.findFirst({
+      where: { conversationId, invitedUserId: targetUserId, status: JoinRequestStatus.PENDING },
+      select: { id: true },
+    })
+    if (pending) {
       return { conversationId, invitedBy: inviterId, userId: targetUserId, approved: false }
     }
+
+    await this.prismaService.conversationJoinRequest.create({
+      data: {
+        conversationId,
+        requesterId: inviterId,
+        invitedUserId: targetUserId,
+        status: JoinRequestStatus.PENDING,
+      },
+    })
+
+    return { conversationId, invitedBy: inviterId, userId: targetUserId, approved: false }
   }
 
   async approveJoinRequest(requestId: number, moderatorId: number, approve: boolean) {
@@ -697,26 +725,74 @@ export class ConversationRepository {
   }
 
   /**
- * Only this method can create DIRECT (teacher chat)
- * participants are 2 users: (userId, teacherUserId)
- */
-async createDirectConversationForTeacher(userId: number, teacherUserId: number): Promise<ConversationResponseType> {
-  const participantIds = new Set([userId, teacherUserId])
+   * Only this method can create DIRECT (teacher chat)
+   * participants are 2 users: (userId, teacherUserId)
+   */
+  async createDirectConversationForTeacher(userId: number, teacherUserId: number): Promise<ConversationResponseType> {
+    const participantIds = new Set([userId, teacherUserId])
 
-  return this.prismaService.conversation.create({
-    data: {
-      type: ConversationType.DIRECT,
-      title: null,
-      description: null,
-      createdById: userId,
-      participants: {
-        create: Array.from(participantIds).map((uid) => ({
-          userId: uid,
-          role: uid === userId ? ParticipantRole.MODERATOR : ParticipantRole.MEMBER,
-        })),
+    return this.prismaService.conversation.create({
+      data: {
+        type: ConversationType.DIRECT,
+        title: null,
+        description: null,
+        createdById: userId,
+        participants: {
+          create: Array.from(participantIds).map((uid) => ({
+            userId: uid,
+            role: uid === userId ? ParticipantRole.MODERATOR : ParticipantRole.MEMBER,
+          })),
+        },
       },
-    },
-    select: CONVERSATION_DEFAULT_SELECT,
-  })
-}
+      select: CONVERSATION_DEFAULT_SELECT,
+    })
+  }
+
+  async listPendingMembers(conversationId: number, moderatorId: number, skip = 0, take = 20) {
+    const moderator = await this.prismaService.conversationParticipant.findFirst({
+      where: {
+        conversationId,
+        userId: moderatorId,
+        role: ParticipantRole.MODERATOR,
+        leftAt: null,
+      },
+      select: { id: true },
+    })
+
+    if (!moderator) {
+      throw UserNotInConversationException
+    }
+
+    const where = {
+      conversationId,
+      status: JoinRequestStatus.PENDING,
+    }
+
+    const [total, items] = await this.prismaService.$transaction([
+      this.prismaService.conversationJoinRequest.count({ where }),
+      this.prismaService.conversationJoinRequest.findMany({
+        where,
+        skip,
+        take,
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          requesterId: true,
+          invitedUserId: true,
+          createdAt: true,
+          requester: {
+            select: PENDING_MEMBER_DEFAULT_SELECT,
+          },
+          invitedUser: {
+            select: PENDING_MEMBER_DEFAULT_SELECT,
+          },
+        },
+      }),
+    ])
+
+    return {
+      total,
+      items,
+    }
+  }
 }

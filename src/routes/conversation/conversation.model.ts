@@ -44,7 +44,7 @@ export const MessageSchema = z.object({
   id: z.number().int(),
   conversationId: z.number().int(),
   senderId: z.number().int().nullable(),
-  content: z.string(),
+  content: z.string().optional().nullable(),
   messageType: z.nativeEnum(MessageType),
   attachments: z.any().optional(),
   replyToMessageId: z.number().int().nullable(),
@@ -54,12 +54,43 @@ export const MessageSchema = z.object({
   sentAt: z.date(),
 })
 
-export const SendMessageBodySchema = z.object({
-  content: RequiredStringSchema,
-  messageType: z.nativeEnum(MessageType).default(MessageType.TEXT),
-  replyToMessageId: z.number().int().optional(),
-  attachments: z.array(z.object({ url: z.string().url() })).optional(),
-})
+export const SendMessageBodySchema = z
+  .object({
+    content: z.string().max(CONTENT_MAX).optional(),
+    messageType: z.nativeEnum(MessageType).default(MessageType.TEXT),
+    replyToMessageId: z.number().int().optional(),
+    attachments: z.array(z.object({ url: z.string().url() })).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const isMedia = data.messageType === MessageType.IMAGE || data.messageType === MessageType.FILE
+
+    if (isMedia) {
+      if (!data.attachments || data.attachments.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['attachments'],
+          message: 'attachments is required for IMAGE/FILE messages',
+        })
+      }
+
+      if (typeof data.content === 'string' && data.content.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['content'],
+          message: 'content cannot be only whitespace',
+        })
+      }
+      return
+    }
+
+    if (!data.content || data.content.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['content'],
+        message: 'content is required for TEXT messages',
+      })
+    }
+  })
 
 export const ListMessagesQuerySchema = z.object({
   skip: z.coerce.number().int().nonnegative().optional(),
@@ -74,6 +105,18 @@ export const ReactionBodySchema = z.object({
   emoji: z.string().min(1),
 })
 
+export const PendingMemberResSchema = z.object({
+  id: z.number(),
+  userId: z.number(),
+  joinedAt: z.string(),
+  user: z.object({
+    id: z.number(),
+    fullName: z.string(),
+    email: z.string().email(),
+    avatar: z.string().url().nullable(),
+  }),
+})
+
 export const ListMessagesFilterSchema = z.object({
   skip: z.coerce.number().int().nonnegative().default(0).optional(),
   take: z.coerce.number().int().positive().max(100).default(20).optional(),
@@ -82,6 +125,11 @@ export const ListMessagesFilterSchema = z.object({
   dateTo: z.string().optional(),
   text: z.string().min(1).optional(),
   type: z.enum([MessageType.FILE, MessageType.IMAGE]).optional(),
+})
+
+export const PendingMemberListResSchema = z.object({
+  total: z.number(),
+  items: z.array(PendingMemberResSchema),
 })
 
 export type ConversationResponseType = z.infer<typeof ConversationSchema>
