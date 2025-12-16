@@ -174,6 +174,178 @@ npm run start:dev
 
 ---
 
+# 🔎 Elasticsearch – Team Usage Guide (Local Development)
+
+This document explains **how team members use Elasticsearch** for searching **Categories and Courses** in local development.
+
+> This setup is **required** for search features to work correctly.
+
+---
+
+## ✅ What Elasticsearch Is Used For
+
+- Search **Categories** and **Courses**
+- Vietnamese **accent-insensitive** search (nhac → nhạc)
+- **Case-insensitive** search (NHAC → nhac)
+- Local development only
+- No Kibana required
+
+---
+
+## 🧩 Requirements (Team)
+
+Each team member needs:
+
+- Windows 10 / 11
+- Docker Desktop (WSL2 enabled)
+- PowerShell
+- Node.js installed
+
+---
+
+## 📁 Files Included in the Repository
+
+These files are already included. **Do not delete or modify them.**
+
+```
+docker-compose.yml
+
+scripts/
+└── es/
+    ├── courses.index.json        # Course search mapping
+    ├── categories.index.json     # Category search mapping
+    ├── setup-courses.ps1         # Setup Course index
+    ├── setup-categories.ps1      # Setup Category index
+    └── setup-all.ps1             # Setup ALL indexes (RUN THIS)
+```
+
+---
+
+## 🚀 How Team Members Use Elasticsearch
+
+### 1️⃣ Start Elasticsearch
+
+```
+docker compose up -d
+```
+
+Check if Elasticsearch is running:
+
+```
+http://localhost:9200
+```
+
+If you see a JSON response, Elasticsearch is running correctly.
+
+---
+
+### 2️⃣ Setup Search Indexes (REQUIRED)
+
+Run this **once after cloning the repository**:
+
+```
+powershell -ExecutionPolicy Bypass -File .\scripts\es\setup-all.ps1
+```
+
+This script will:
+
+- Create search indexes for **Courses** and **Categories**
+- Enable search without Vietnamese accents
+- Enable case-insensitive search
+
+⚠️ You MUST run this step when:
+
+- You clone the repository for the first time
+- Docker volumes were removed
+- Elasticsearch configuration was updated
+- Search returns empty or incorrect results
+
+---
+
+### 3️⃣ Configure Environment Variables
+
+Create a `.env` file if it does not exist and add:
+
+```
+ELASTICSEARCH_NODE=http://localhost:9200
+ELASTICSEARCH_API_KEY=
+```
+
+---
+
+### 4️⃣ Start the API
+
+```
+npm install
+npm run start:dev
+```
+
+---
+
+## 🔍 How to Test Search
+
+### Category Search
+
+```
+GET /categories?text=nhac
+GET /categories?text=NHAC
+GET /categories?text=lap trinh
+```
+
+---
+
+### Course Search (Public)
+
+```
+GET /course/public?text=nhac
+GET /course/public?text=xu ly du lieu
+GET /course/public?text=NHAC
+```
+
+⚠️ Only courses with status **Approved** are searchable.
+
+---
+
+## 🔁 When to Re-run Setup
+
+Run `setup-all.ps1` again if:
+
+- Search does not return results
+- Docker was restarted or reset
+- You pulled changes related to Elasticsearch
+- You cloned the project again
+
+---
+
+## 🌍 Production Note
+
+Elasticsearch is **NOT run on Vercel**.
+
+For production environments:
+
+- Use **Elastic Cloud** or **AWS OpenSearch**
+- Only update environment variables:
+
+```
+ELASTICSEARCH_NODE=<production-es-url>
+ELASTICSEARCH_API_KEY=<api-key>
+```
+
+---
+
+## 🧪 Quick Fix (If Search Fails)
+
+Run the following commands in order:
+
+```
+docker compose down -v
+docker compose up -d
+powershell -ExecutionPolicy Bypass -File .\scripts\es\setup-all.ps1
+```
+
+Then restart the API.
+
+---
 ## 🔍 API Documentation
 
 Once running, access interactive docs at:
