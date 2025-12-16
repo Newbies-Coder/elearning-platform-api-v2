@@ -18,9 +18,13 @@ import {
 } from './course.model'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { MESSAGES } from 'src/shared/constants/succes-message.constant'
+import { CourseSearchService } from './course.search.service'
 @Injectable()
 export class CourseService {
-  constructor(private readonly courseRepository: CourseRepository) {}
+  constructor(
+    private readonly courseRepository: CourseRepository,
+    private readonly courseSearchService: CourseSearchService,
+  ) {}
   /**
    * Validates business rules before creating a course.
    * - Ensures the user has no more than 5 draft courses.
@@ -56,8 +60,12 @@ export class CourseService {
   async createCourse(userId: number, body: CreateCourseType): Promise<CreateCourseResType> {
     // Validate business rules before creating the course
     await this.validateBusinessRules(userId, body.title)
-    // Validate category and hashtags
-    return await this.courseRepository.createCourse(userId, body)
+    const created = await this.courseRepository.createCourse(userId, body)
+
+    const full = await this.courseRepository.findCourseForIndex(created.id)
+    if (full) await this.courseSearchService.indexCourse(this.toCourseIndexDoc(full))
+
+    return created
   }
   /**
    * Updates an existing course.
@@ -71,7 +79,10 @@ export class CourseService {
    * - The provided category or hashtag IDs are invalid.
    */
   async updateCourse(userId: number, courseId: number, body: UpdateCourseType): Promise<UpdateCourseResType> {
-    return this.courseRepository.updateCourse(courseId, userId, body)
+    const updated = await this.courseRepository.updateCourse(courseId, userId, body)
+    const full = await this.courseRepository.findCourseForIndex(updated.id)
+    if (full) await this.courseSearchService.indexCourse(this.toCourseIndexDoc(full))
+    return updated
   }
 
   /**
@@ -85,6 +96,7 @@ export class CourseService {
    */
   async deleteCourse(userId: number, courseId: number) {
     await this.courseRepository.softDeleteCourse(courseId, userId)
+    await this.courseSearchService.removeCourse(courseId)
     return { message: MESSAGES.COURSE.DELETED }
   }
 
@@ -158,7 +170,10 @@ export class CourseService {
     courseId: number,
     body: UpdateCourseStatusType,
   ): Promise<UpdateCourseStatusResType> {
-    return this.courseRepository.updateCourseStatus(userId, courseId, body)
+    const updated = await this.courseRepository.updateCourseStatus(userId, courseId, body)
+    const full = await this.courseRepository.findCourseForIndex(updated.id)
+    if (full) await this.courseSearchService.indexCourse(this.toCourseIndexDoc(full))
+    return updated
   }
 
   /**
@@ -173,8 +188,53 @@ export class CourseService {
    * @returns A paginated list of approved, publicly visible courses with metadata (`items`, `total`, `skip`, `take`).
    *
    */
-  listPublicCourses(query: ListCourseQueryType): Promise<ListCourseResType> {
+  async listPublicCourses(query: ListCourseQueryType) {
+    const keyword = query.text?.trim()
+    const skip = query.skip ?? 0
+    const take = query.take ?? 10
+
+    if (keyword) {
+      const es = await this.courseSearchService.searchPublicCourses({
+        text: keyword,
+        skip,
+        take,
+        categoryId: query.categoryId,
+      })
+
+      const ids = es.data.map((d) => d.id)
+
+      const items = await this.courseRepository.listPublicCoursesByIds(ids)
+
+      return {
+        skip,
+        take,
+        total: es.pagination.total,
+        items,
+      }
+    }
+
     return this.courseRepository.listPublicCourses(query)
+  }
+
+  private toCourseIndexDoc(c: any) {
+    return {
+      id: c.id,
+      title: c.title,
+      description: c.description,
+      previewDescription: c.previewDescription,
+      thumbnail: c.thumbnail,
+
+      categoryId: c.categoryId,
+      categoryName: c.category?.name ?? null,
+
+      teacherId: c.teacherId,
+      teacherName: c.teacher?.user?.fullname ?? null,
+      teacherSpecialization: c.teacher?.specialization ?? null,
+
+      status: c.status,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    }
   }
 
   /**

@@ -194,4 +194,18 @@ export class FollowRepository {
       where: { userId, deletedAt: null },
     })
   }
+
+  /**
+   * Find an active teacher by the associated userId.
+   * - Excludes soft-deleted teachers.
+   *
+   * @param userId - User id associated with the teacher.
+   * @returns `{ id, userId, followersCount }` if found, otherwise `null`.
+   */
+  async findTeacherActiveByUserId(userId: number) {
+    return await this.prismaService.teacher.findFirst({
+      where: { userId, deletedAt: null },
+      select: { id: true, userId: true, followersCount: true },
+    })
+  }
 }

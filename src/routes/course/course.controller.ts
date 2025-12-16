@@ -150,7 +150,7 @@ export class CourseController {
     summary: 'Public list courses',
     description: 'List approved courses with pagination and optional category filter. No auth required.',
   })
-  @ZodSerializerDto(PublicCourseListResDTO)
+  // @ZodSerializerDto(PublicCourseListResDTO)
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.COURSE.LIST_PUBLIC, ListCourseResDTO)
   listPublic(@Query() query: ListCourseQueryDTO) {
     return this.courseService.listPublicCourses(query)

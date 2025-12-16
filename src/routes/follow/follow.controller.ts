@@ -7,6 +7,7 @@ import {
   PaginationQueryDTO,
   TeacherIdParamDTO,
   UnfollowResDTO,
+  UserIdParamDTO,
 } from './dto/follow.dto'
 import { Auth } from 'src/shared/decorator/auth.decorator'
 import { AuthTypes } from 'src/shared/constants/auth.constant'
@@ -34,7 +35,7 @@ export class FollowController {
   @Post('/:teacherId/follow')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Follow teacher',
+    summary: 'Follow teacher [DEPRECATED]',
     description:
       'Current authenticated user follows a teacher by ID. Idempotent — calling multiple times will not create duplicates.',
   })
@@ -57,7 +58,7 @@ export class FollowController {
   @Put('/:teacherId/unfollow')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Unfollow teacher',
+    summary: 'Unfollow teacher [DEPRECATED]',
     description: 'Unfollow a teacher by ID. Idempotent — returns success even if already unfollowed.',
   })
   @ApiParam({ name: 'teacherId', type: Number, description: 'Teacher ID to unfollow' })
@@ -79,7 +80,7 @@ export class FollowController {
   @Get('/:teacherId/followers')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'List teacher followers',
+    summary: 'List teacher followers [DEPRECATED]',
     description: 'Get paginated list of users who follow this teacher. Sorted by creation date (DESC).',
   })
   @ApiParam({ name: 'teacherId', type: Number, description: 'Teacher ID' })
@@ -104,7 +105,7 @@ export class FollowController {
   @Get('/:teacherId/following')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'List teacher following',
+    summary: 'List teacher following [DEPRECATED]',
     description: 'Get paginated list of other teachers that this teacher is following. Sorted by creation date (DESC).',
   })
   @ApiParam({ name: 'teacherId', type: Number, description: 'Teacher ID' })
@@ -114,5 +115,99 @@ export class FollowController {
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.FOLLOWING_LIST, FollowingListResDTO)
   async followingList(@Param() params: TeacherIdParamDTO, @Query() queryParam: PaginationQueryDTO) {
     return await this.followService.followingList(params.teacherId, queryParam)
+  }
+
+  /**
+   * Current authenticated user follows a teacher by the teacher's **userId**.
+   *
+   * @param params.userId  Target teacher's userId (path param).
+   * @param userId         Current authenticated user's id (from access token).
+   * @returns FollowResDTO
+   * `{ success: true, followerId }`
+   */
+  @Auth([AuthTypes.BEARER])
+  @Post('/user/:userId/follow')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Follow teacher by userId',
+    description: 'Current authenticated user follows a teacher by the teacher’s userId. Idempotent.',
+  })
+  @ApiParam({ name: 'userId', type: Number, description: 'Teacher userId to follow' })
+  @ZodSerializerDto(FollowResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.FOLLOWED, FollowResDTO)
+  async followByUserId(@Param() params: UserIdParamDTO, @ActiveUser('userId') userId: number) {
+    return this.followService.followTeacherByUserId(params.userId, userId)
+  }
+
+  /**
+   * Current authenticated user unfollows a teacher by the teacher's **userId**.
+   *
+   * @param params.userId  Target teacher's userId.
+   * @param userId         Current authenticated user's id.
+   * @returns UnfollowResDTO
+   * `{ success: true }`
+   */
+  @Auth([AuthTypes.BEARER])
+  @Put('/user/:userId/unfollow')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Unfollow teacher by userId',
+    description: 'Unfollow a teacher by the teacher’s userId. Idempotent.',
+  })
+  @ApiParam({ name: 'userId', type: Number, description: 'Teacher userId to unfollow' })
+  @ZodSerializerDto(UnfollowResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.UNFOLLOWED, UnfollowResDTO)
+  async unfollowByUserId(@Param() params: UserIdParamDTO, @ActiveUser('userId') userId: number) {
+    return this.followService.unfollowTeacherByUserId(params.userId, userId)
+  }
+
+  /**
+   * Get a paginated list of users who follow a teacher,
+   * where the teacher is resolved by **userId**.
+   *
+   * @param params.userId   Teacher's userId.
+   * @param queryParam      Pagination params `{ page, limit }`.
+   * @returns FollowersListResDTO
+   * `{ items, total, page, limit }`
+   */
+  @Auth([AuthTypes.BEARER])
+  @Get('/user/:userId/followers')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List teacher followers by userId',
+    description: 'Get paginated list of users who follow this teacher (teacher resolved by userId).',
+  })
+  @ApiParam({ name: 'userId', type: Number, description: 'Teacher userId' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (default 1)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Page size (default 20, max 100)' })
+  @ZodSerializerDto(FollowersListResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.FOLLOWERS_LIST, FollowersListResDTO)
+  async followersListByUserId(@Param() params: UserIdParamDTO, @Query() queryParam: PaginationQueryDTO) {
+    return this.followService.followersListByUserId(params.userId, queryParam)
+  }
+
+  /**
+   * Get a paginated list of teachers that this teacher is following,
+   * where the teacher is resolved by **userId**.
+   *
+   * @param params.userId   Teacher's userId.
+   * @param queryParam      Pagination params `{ page, limit }`.
+   * @returns FollowingListResDTO
+   * `{ items, total, page, limit }`
+   */
+  @Auth([AuthTypes.BEARER])
+  @Get('/user/:userId/following')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'List teacher following by userId',
+    description: 'Get paginated list of teachers that this teacher is following (teacher resolved by userId).',
+  })
+  @ApiParam({ name: 'userId', type: Number, description: 'Teacher userId' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (default 1)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Page size (default 20, max 100)' })
+  @ZodSerializerDto(FollowingListResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.FOLLOW.FOLLOWING_LIST, FollowingListResDTO)
+  async followingListByUserId(@Param() params: UserIdParamDTO, @Query() queryParam: PaginationQueryDTO) {
+    return this.followService.followingListByUserId(params.userId, queryParam)
   }
 }

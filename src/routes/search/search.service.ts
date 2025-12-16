@@ -17,6 +17,7 @@ interface SearchOptions {
   fields?: string[]
   skip?: number
   take?: number
+  filter?: any[]
 }
 
 @Injectable()
