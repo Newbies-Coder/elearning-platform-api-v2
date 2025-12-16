@@ -61,10 +61,16 @@ export const FollowingListResSchema = z.object({
   limit: z.number().int().positive(),
 })
 
+export const UserIdParamSchema = z.object({
+  userId: z
+    .string()
+    .transform((v) => parseInt(v, 10))
+    .refine((n) => Number.isFinite(n) && n > 0, { message: 'User ID must be a positive integer' }),
+})
+
 export type TeacherIdParamType = z.infer<typeof TeacherIdParamSchema>
 export type PaginationQueryType = z.infer<typeof PaginationQuerySchema>
 export type FollowResType = z.infer<typeof FollowResSchema>
 export type UnfollowResType = z.infer<typeof UnfollowResSchema>
 export type FollowersListResType = z.infer<typeof FollowersListResSchema>
 export type FollowingListResType = z.infer<typeof FollowingListResSchema>
-

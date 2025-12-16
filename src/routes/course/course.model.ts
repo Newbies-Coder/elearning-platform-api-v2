@@ -100,6 +100,7 @@ export const GetCourseResSchema = BaseIdSchema.extend({
 export const ListCourseQuerySchema = PaginationQuerySchema.extend({
   status: CourseStatusEnum.optional(),
   categoryId: z.coerce.number().int().positive().optional(),
+  text: z.string().optional(),
 })
 
 export const ListCourseResSchema = PaginationResBaseSchema.extend({

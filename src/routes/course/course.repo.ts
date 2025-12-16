@@ -754,4 +754,68 @@ export class CourseRepository {
 
     return this.mapEnrollmentToEnrolledItem(enrollment, totalLessonsMap)
   }
+
+  async findCourseForIndex(courseId: number) {
+    return this.prismaService.course.findUnique({
+      where: { id: courseId },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        previewDescription: true,
+        thumbnail: true,
+        categoryId: true,
+        teacherId: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+
+        category: { select: { name: true } },
+        teacher: {
+          select: {
+            specialization: true,
+            user: { select: { fullname: true } },
+          },
+        },
+      },
+    })
+  }
+
+  async listPublicCoursesByIds(ids: number[]) {
+    if (ids.length === 0) return []
+
+    const courses = await this.prismaService.course.findMany({
+      where: {
+        id: { in: ids },
+        status: CourseStatus.Approved,
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        previewDescription: true,
+        price: true,
+        isFree: true,
+        isFeatured: true,
+        isPreorder: true,
+        rating: true,
+        thumbnail: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+
+        category: { select: { id: true, name: true } },
+        teacher: {
+          select: {
+            id: true,
+            user: { select: { fullname: true } },
+          },
+        },
+      },
+    })
+
+    const map = new Map(courses.map((c) => [c.id, c]))
+
+    return ids.map((id) => map.get(id)).filter(Boolean)
+  }
 }
