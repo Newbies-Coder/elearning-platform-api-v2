@@ -9,6 +9,8 @@ import {
   AddVideoLinkType,
   ListLessonsStudyResType,
   LessonStudyDetailType,
+  ListLessonQuizQueryType,
+  ListLessonQuizResType,
 } from './lesson.model'
 import { PaginationQueryType } from 'src/shared/models/pagination.model'
 import { CloudinaryService } from 'src/shared/services/cloudinary.service'
@@ -148,5 +150,23 @@ export class LessonService {
    */
   getLessonDetailForStudy(userId: number, lessonId: number): Promise<LessonStudyDetailType> {
     return this.repo.getLessonDetailForStudy(userId, lessonId)
+  }
+  /**
+   * List quizzes of a lesson for study.
+   *
+   * - Delegates quiz retrieval to the quiz repository.
+   * - Returns paginated quizzes along with the user's latest quiz result (if available).
+   *
+   * @param userId - ID of the authenticated user
+   * @param lessonId - ID of the lesson
+   * @param query - Pagination parameters (`skip`, `take`)
+   * @returns Paginated lesson quizzes, typed as `ListLessonQuizResType`
+   */
+  async listLessonQuizzesForStudy(
+    userId: number,
+    lessonId: number,
+    query: ListLessonQuizQueryType,
+  ): Promise<ListLessonQuizResType> {
+    return this.repo.listQuizzesForLessonStudy(userId, lessonId, query)
   }
 }

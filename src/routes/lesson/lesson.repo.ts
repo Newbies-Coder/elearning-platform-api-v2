@@ -23,6 +23,13 @@ import {
 import { LESSON_PUBLIC_SELECT } from 'src/shared/constants/lesson.select'
 import { Logger } from '@nestjs/common'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
+import { QuizStatus } from '@prisma/client'
+import {
+  ListLessonQuizQueryType,
+  ListLessonQuizResType,
+  LessonQuizItemType,
+  LessonQuizResultType,
+} from './lesson.model'
 // Select shape for STUDY list endpoint
 const LESSON_STUDY_LIST_SELECT = {
   id: true,
@@ -477,5 +484,88 @@ export class LessonRepository {
       updatedAt: lesson.updatedAt,
       isCompleted: !!completion,
     }
+  }
+
+  /**
+ * List quizzes of a lesson for study view with pagination.
+ *
+ * - Validates that the user has access to the lesson and its course.
+ * - Only returns quizzes that are **published** and **not deleted**.
+ * - Supports pagination using `skip` and `take`.
+ * - Fetches quizzes and total count in a single transaction.
+ * - For each quiz, retrieves the **latest attempt** of the user (if any)
+ *   to include quiz result (score & submitted time).
+ *
+ * @param userId - ID of the authenticated user
+ * @param lessonId - ID of the lesson
+ * @param query - Pagination parameters (`skip`, `take`)
+ * @returns Paginated quizzes with latest quiz result, typed as `ListLessonQuizResType`
+ */
+  async listQuizzesForLessonStudy(
+    userId: number,
+    lessonId: number,
+    query: ListLessonQuizQueryType,
+  ): Promise<ListLessonQuizResType> {
+    await this.getLessonWithCourseForStudy(userId, lessonId)
+
+    const where: Prisma.QuizzWhereInput = {
+      lessonId,
+      isDelete: false,
+      status: QuizStatus.Published,
+    }
+
+    const skip = query.skip ?? 0
+    const take = query.take ?? 10
+
+    const [quizzes, total] = await this.prisma.$transaction([
+      this.prisma.quizz.findMany({
+        where,
+        orderBy: { createdAt: 'asc' },
+        skip,
+        take,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          status: true,
+          quizAttempts: {
+            where: { userId },
+            orderBy: { completedAt: 'desc' },
+            take: 1,
+            select: {
+              score: true,
+              completedAt: true,
+            },
+          },
+        },
+      }),
+      this.prisma.quizz.count({ where }),
+    ])
+
+    const items: LessonQuizItemType[] = quizzes.map((q) => {
+      const lastAttempt = q.quizAttempts[0]
+      let quiz_result: LessonQuizResultType | null = null
+
+      if (lastAttempt) {
+        const decimalScore = lastAttempt.score as unknown as Prisma.Decimal
+        const scoreNumber =
+          typeof (decimalScore as any)?.toNumber === 'function' ? decimalScore.toNumber() : Number(decimalScore)
+
+        quiz_result = {
+          score: scoreNumber,
+          submitted_at: lastAttempt.completedAt ?? null,
+        }
+      }
+
+      return {
+        id: q.id,
+        title: q.title,
+        description: q.description,
+        status: q.status,
+        quiz_result,
+      }
+    })
+
+    return { items, total, skip, take }
   }
 }

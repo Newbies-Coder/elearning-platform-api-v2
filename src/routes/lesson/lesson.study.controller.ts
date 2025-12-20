@@ -11,7 +11,7 @@ import { ListLessonsStudyQueryDTO, ListLessonsStudyResDTO, LessonStudyDetailDTO 
 import { ApiStandardResponses } from 'src/shared/decorator/api-standard-response'
 import { HttpStatusCode } from 'src/shared/swagger/swagger.interface'
 import { RESPONSE_MESSAGES } from 'src/shared/constants/swagger.constant'
-
+import { ListLessonQuizQueryDTO, ListLessonQuizResDTO } from './dto/lesson.dto'
 @ApiTags('Lesson - Study')
 @Controller('study')
 export class LessonStudyController {
@@ -68,5 +68,35 @@ export class LessonStudyController {
   @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.SUCCESS.RETRIEVED, LessonStudyDetailDTO)
   getLessonDetailForStudy(@Param('lessonId', ParseIntPipe) lessonId: number, @ActiveUser('userId') userId: number) {
     return this.lessonService.getLessonDetailForStudy(userId, lessonId)
+  }
+
+  /**
+   * - Requires authentication via **Bearer token** or **API Key**.
+   * - Student must be enrolled in the course containing the lesson.
+   * - Returns only published and non-deleted quizzes.
+   * - Supports pagination via query parameters.
+   * - Each quiz may include the student's latest quiz attempt (if available).
+   *
+   * @param lessonId - ID of the lesson (from route parameter)
+   * @param userId - ID of the authenticated user
+   * @param query - Pagination parameters (`skip`, `take`)
+   * @returns Paginated quizzes of the lesson for study view
+   */
+  @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
+  @Get('lessons/:lessonId/quizzes')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Study - List quizzes of a lesson',
+    description: 'Return quizzes of a lesson for the study page. Student must be enrolled in the course.',
+  })
+  @ApiParam({ name: 'lessonId', type: Number, description: 'Lesson ID' })
+  @ZodSerializerDto(ListLessonQuizResDTO)
+  @ApiStandardResponses(HttpStatusCode.OK, RESPONSE_MESSAGES.QUIZ.LIST, ListLessonQuizResDTO)
+  listLessonQuizzesForStudy(
+    @Param('lessonId', ParseIntPipe) lessonId: number,
+    @ActiveUser('userId') userId: number,
+    @Query() query: ListLessonQuizQueryDTO,
+  ) {
+    return this.lessonService.listLessonQuizzesForStudy(userId, lessonId, query)
   }
 }

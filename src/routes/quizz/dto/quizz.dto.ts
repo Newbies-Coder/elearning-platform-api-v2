@@ -44,7 +44,7 @@ import {
   ModuleQuizQuestionPathParamsSchema,
   ModuleQuizOptionPathParamsSchema,
 } from '../quiz.model'
-
+import { LessonQuizAttemptPathParamsSchema } from '../quiz.model'
 export class CreateQuizDTO extends createZodDto(CreateQuizInputSchema) {}
 export class CreateQuizResDTO extends createZodDto(CreateQuizResponseSchema) {}
 export class UpdateQuizDTO extends createZodDto(UpdateQuizInputSchema) {}
@@ -109,3 +109,5 @@ export class ModuleQuizOptionPathParamsDTO extends createZodDto(ModuleQuizOption
 
 // Module-level: attempt path params `/courses/:courseId/modules/:moduleId/quizzes/:quizId/attempt`
 export class ModuleQuizAttemptPathParamsDTO extends createZodDto(ModuleQuizAttemptPathParamsSchema) {}
+
+export class LessonQuizAttemptPathParamsDTO extends createZodDto(LessonQuizAttemptPathParamsSchema) {}
