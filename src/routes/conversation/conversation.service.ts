@@ -379,6 +379,20 @@ export class ConversationService {
     return this.createConversation({ type: ConversationType.DIRECT, participantIds: [teacherUserId] }, userId)
   }
 
+  async getOrCreateDirectWithTeacherUserId(userId: number, teacherUserId: number) {
+    const teacherId = await this.conservationRepository.getTeacherIdByUserId(teacherUserId)
+    if (!teacherId) throw UserMustFollowTeacherToChatException 
+
+    await this.conservationRepository.assertUserFollowsTeacher(userId, teacherId)
+
+    const existing = await this.conservationRepository.findDirectBetweenUsers(userId, teacherUserId)
+    if (existing) {
+      await this.conservationRepository.unhideParticipant(existing.id, userId)
+      return existing
+    }
+    return this.createConversation({ type: ConversationType.DIRECT, participantIds: [teacherUserId] }, userId)
+  }
+
   async listPendingMembers(conversationId: number, userId: number, skip: number, take: number) {
     return this.conservationRepository.listPendingMembers(conversationId, userId, skip, take)
   }
