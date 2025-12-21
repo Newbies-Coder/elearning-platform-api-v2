@@ -795,4 +795,12 @@ export class ConversationRepository {
       items,
     }
   }
+
+  async getTeacherIdByUserId(teacherUserId: number): Promise<number | null> {
+    const teacher = await this.prismaService.teacher.findFirst({
+      where: { userId: teacherUserId, deletedAt: null },
+      select: { id: true },
+    })
+    return teacher?.id ?? null
+  }
 }

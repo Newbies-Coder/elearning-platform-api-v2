@@ -652,11 +652,24 @@ export class ConversationController {
   @Post('direct/teacher/:teacherId')
   @Auth([AuthTypes.BEARER])
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Open chat with teacher (follow required)' })
+  @ApiOperation({ summary: 'Open chat with teacher (follow required) [DEPRECATED]' })
   @ApiParam({ name: 'teacherId', type: Number })
   @ZodSerializerDto(ConversationResDTO)
   openDirectWithTeacher(@Param('teacherId', ParseIntPipe) teacherId: number, @ActiveUser('userId') userId: number) {
     return this.conversationService.getOrCreateDirectWithTeacher(userId, teacherId)
+  }
+
+  @Post('direct/teacher-user/:teacherUserId')
+  @Auth([AuthTypes.BEARER])
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Open chat with teacher (follow required)' })
+  @ApiParam({ name: 'teacherUserId', type: Number })
+  @ZodSerializerDto(ConversationResDTO)
+  openDirectWithTeacherUser(
+    @Param('teacherUserId', ParseIntPipe) teacherUserId: number,
+    @ActiveUser('userId') userId: number,
+  ) {
+    return this.conversationService.getOrCreateDirectWithTeacherUserId(userId, teacherUserId)
   }
 
   @Get(':id/pending-members')
