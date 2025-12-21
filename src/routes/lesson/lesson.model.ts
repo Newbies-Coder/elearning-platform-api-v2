@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ERROR_MESSAGE } from 'src/shared/constants/error-message.constant'
 import { PaginationQuerySchema, PaginationResBaseSchema } from 'src/shared/models/pagination.model'
+import { QuizStatus } from '@prisma/client'
 
 const LESSON_ERR = ERROR_MESSAGE.VALIDATION.LESSON
 const TITLE_MIN_LENGTH = 1
@@ -101,6 +102,31 @@ export const LessonStudyDetailSchema = CreateLessonResSchema.extend({
   isCompleted: z.boolean().describe('Has the current user completed this lesson?'),
 })
 
+// ===== QUIZ FOR LESSON (CLIENT STUDY) =====
+export const LessonQuizResultSchema = z.object({
+  score: z.number(),
+  submitted_at: z.date().nullable(),
+})
+
+export const LessonQuizItemSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  description: z.string().nullable().optional(),
+  status: z.nativeEnum(QuizStatus),
+  quiz_result: LessonQuizResultSchema.nullable(),
+})
+
+export const ListLessonQuizQuerySchema = PaginationQuerySchema
+
+export const ListLessonQuizResSchema = PaginationResBaseSchema.extend({
+  items: z.array(LessonQuizItemSchema),
+})
+
+// types
+export type LessonQuizResultType = z.infer<typeof LessonQuizResultSchema>
+export type LessonQuizItemType = z.infer<typeof LessonQuizItemSchema>
+export type ListLessonQuizQueryType = z.infer<typeof ListLessonQuizQuerySchema>
+export type ListLessonQuizResType = z.infer<typeof ListLessonQuizResSchema>
 export type CreateLessonType = z.infer<typeof CreateLessonSchema>
 export type CreateLessonResType = z.infer<typeof CreateLessonResSchema>
 export type UpdateLessonType = z.infer<typeof UpdateLessonSchema>

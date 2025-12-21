@@ -354,7 +354,14 @@ export const SubmitQuizAttemptResSchema = QuizAttemptResponseSchema.and(
     correctCount: z.number().int().nonnegative(),
   }),
 )
+// ==================== LESSON-LEVEL ATTEMPT PATH PARAMS ====================
+export const LessonQuizAttemptPathParamsSchema = z.object({
+  courseId: z.coerce.number().int().positive(),
+  lessonId: z.coerce.number().int().positive(),
+  quizId: z.coerce.number().int().positive(),
+})
 
+export type LessonQuizAttemptPathParamsType = z.infer<typeof LessonQuizAttemptPathParamsSchema>
 // ==================== TYPES ====================
 
 // module quiz

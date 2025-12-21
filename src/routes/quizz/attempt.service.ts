@@ -127,4 +127,35 @@ export class QuizAttemptService {
   ): Promise<SubmitQuizAttemptResType> {
     return this.repo.submitModuleAttempt(ctx, payload)
   }
+
+  /**
+   * Get lesson quiz details for attempting.
+   *
+   * - Delegates quiz retrieval to the quiz repository.
+   * - Returns quiz content including questions and answer options
+   *   for the student to attempt.
+   *
+   * @param ctx - Attempt context containing user/course/lesson/quiz identifiers
+   * @returns Quiz attempt data, typed as `QuizAttemptFullResType`
+   */
+  getLessonQuizForAttempt(ctx: AttemptContext): Promise<QuizAttemptFullResType> {
+    return this.repo.getLessonQuizForAttempt(ctx)
+  }
+
+  /**
+   * Submit a lesson quiz attempt.
+   *
+   * - Delegates quiz submission and scoring logic to the quiz repository.
+   * - Persists the attempt result and user answers.
+   *
+   * @param ctx - Attempt context containing user/course/lesson/quiz identifiers
+   * @param payload - Submitted quiz answers
+   * @returns Quiz attempt result summary, typed as `SubmitQuizAttemptResType`
+   */
+  submitLessonAttempt(
+    ctx: AttemptContext,
+    payload: { answers: SaveQuizAnswerType[] },
+  ): Promise<SubmitQuizAttemptResType> {
+    return this.repo.submitLessonAttempt(ctx, payload)
+  }
 }

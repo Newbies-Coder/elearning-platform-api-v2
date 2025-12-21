@@ -185,8 +185,38 @@ export class QuizAttemptRepository {
     })
     if (!option) throw QuizAnswerInvalidException
   }
+  /**
+   * Assert that a quiz exists and belongs to the given lesson and course.
+   *
+   * @param ctx - Attempt context containing course, lesson, and quiz identifiers
+   * @returns The existing quiz (selected fields only)
+   * @throws QuizNotFoundOrForbiddenException
+   */
+  private async assertLessonQuizExists(ctx: AttemptContext) {
+    const { courseId, lessonId, quizId } = ctx
+    if (!courseId || !lessonId || !quizId) throw QuizNotFoundOrForbiddenException
 
-  
+    const quiz = await this.prisma.quizz.findFirst({
+      where: {
+        id: quizId,
+        lessonId,
+        isDelete: false,
+        lesson: {
+          id: lessonId,
+          deletedAt: null,
+          module: {
+            isDelete: false,
+            course: { id: courseId, isDelete: false },
+          },
+        },
+      },
+      select: { id: true },
+    })
+
+    if (!quiz) throw QuizNotFoundOrForbiddenException
+    return quiz
+  }
+
   /**
    * Validates that a module-level quiz exists under the given course/module
    * and is not soft deleted.
@@ -468,7 +498,6 @@ export class QuizAttemptRepository {
     })
   }
 
-  
   /**
    * Starts a new attempt (score = 0, completedAt = null).
    * @param ctx - Attempt context (must include quizId and userId).
@@ -683,5 +712,229 @@ export class QuizAttemptRepository {
       })),
       selectedAnswerOptionId: selected.get(q.id) ?? null,
     }))
+  }
+
+  /**
+   * Get a lesson quiz (with questions & options) for attempting.
+   *
+   * - Validates presence of `courseId`, `lessonId`, and `quizId` in attempt context.
+   * - Validates user status.
+   * - Ensures the quiz belongs to the given lesson/course and is accessible.
+   * - Fetches quiz details including:
+   *   - Questions (ordered by `questionOrder`, not deleted)
+   *   - Answer options (ordered by `optionOrder`, not deleted)
+   *
+   * @param ctx - Attempt context containing user/course/lesson/quiz identifiers
+   * @returns Full quiz attempt payload, typed as `QuizAttemptFullResType`
+   * @throws QuizNotFoundOrForbiddenException
+   */
+  async getLessonQuizForAttempt(ctx: AttemptContext): Promise<QuizAttemptFullResType> {
+    const { userId, courseId, lessonId, quizId } = ctx
+    if (!courseId || !lessonId || !quizId) throw QuizNotFoundOrForbiddenException
+
+    await this.validation.validateUserStatus(userId)
+    await this.assertLessonQuizExists(ctx)
+
+    const quiz = await this.prisma.quizz.findFirst({
+      where: {
+        id: quizId,
+        lessonId,
+        isDelete: false,
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        quizQuestions: {
+          where: { deletedAt: null },
+          orderBy: { questionOrder: 'asc' },
+          select: {
+            id: true,
+            content: true,
+            explanation: true,
+            questionOrder: true,
+            quizAnswerOptions: {
+              where: { deletedAt: null },
+              orderBy: { optionOrder: 'asc' },
+              select: {
+                id: true,
+                content: true,
+                isCorrect: true,
+                optionOrder: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    if (!quiz) throw QuizNotFoundOrForbiddenException
+
+    return {
+      quizId: quiz.id,
+      title: quiz.title,
+      description: quiz.description,
+      questions: quiz.quizQuestions.map((q) => ({
+        questionId: q.id,
+        content: q.content,
+        explanation: q.explanation ?? '',
+        order: q.questionOrder,
+        options: q.quizAnswerOptions.map((o) => ({
+          optionId: o.id,
+          content: o.content,
+          order: o.optionOrder,
+          isCorrect: o.isCorrect,
+        })),
+      })),
+    }
+  }
+
+  /**
+ * @param ctx - Attempt context containing user/course/lesson/quiz identifiers
+ * @param payload - Submitted answers
+ * @returns Attempt result summary, typed as `SubmitQuizAttemptResType`
+ * @throws QuizNotFoundOrForbiddenException
+ * @throws QuizQuestionNotFoundOrForbiddenException
+ * @throws QuizAnswerInvalidException
+ */
+  async submitLessonAttempt(
+    ctx: AttemptContext,
+    payload: { answers: SaveQuizAnswerType[] },
+  ): Promise<SubmitQuizAttemptResType> {
+    const { userId, courseId, lessonId, quizId } = ctx
+    if (!courseId || !lessonId || !quizId) throw QuizNotFoundOrForbiddenException
+
+    await this.validation.validateUserStatus(userId)
+
+    return this.prisma.$transaction(async (tx) => {
+      const quiz = await tx.quizz.findFirst({
+        where: {
+          id: quizId,
+          lessonId,
+          isDelete: false,
+          lesson: {
+            id: lessonId,
+            deletedAt: null,
+            module: {
+              isDelete: false,
+              course: { id: courseId, isDelete: false },
+            },
+          },
+        },
+        select: { id: true },
+      })
+
+      if (!quiz) throw QuizNotFoundOrForbiddenException
+
+      const questions = await tx.quizQuestion.findMany({
+        where: { quizId: quiz.id, deletedAt: null },
+        select: { id: true },
+      })
+      const questionIds = new Set(questions.map((q) => q.id))
+      const totalQuestions = questionIds.size
+
+      const normalized = new Map<number, number>()
+      for (const ans of payload.answers ?? []) normalized.set(ans.questionId, ans.answerOptionId)
+      const normalizedAnswers: SaveQuizAnswerType[] = Array.from(normalized.entries()).map(
+        ([questionId, answerOptionId]) => ({
+          questionId,
+          answerOptionId,
+        }),
+      )
+
+      if (totalQuestions === 0) {
+        const attempt = await tx.quizAttempt.create({
+          data: {
+            quizId: quiz.id,
+            userId,
+            score: new Prisma.Decimal(0),
+            completedAt: new Date(),
+            createdById: userId,
+            updatedById: userId,
+          },
+          select: ATTEMPT_PUBLIC_SELECT,
+        })
+
+        return {
+          id: attempt.id,
+          quizId: attempt.quizId,
+          userId: attempt.userId,
+          score: Number(attempt.score),
+          completedAt: attempt.completedAt,
+          createdAt: attempt.createdAt,
+          updatedAt: attempt.updatedAt,
+          totalQuestions: 0,
+          correctCount: 0,
+        }
+      }
+
+      for (const ans of normalizedAnswers) {
+        if (!questionIds.has(ans.questionId)) throw QuizQuestionNotFoundOrForbiddenException
+      }
+
+      const answerOptionIds = normalizedAnswers.map((a) => a.answerOptionId)
+
+      const options = await tx.quizAnswerOption.findMany({
+        where: {
+          questionId: { in: Array.from(questionIds) },
+          id: { in: answerOptionIds },
+          deletedAt: null,
+        },
+        select: { id: true, questionId: true, isCorrect: true },
+      })
+
+      const optionById = new Map<number, { id: number; questionId: number; isCorrect: boolean }>()
+      for (const o of options) optionById.set(o.id, o)
+
+      for (const ans of normalizedAnswers) {
+        const opt = optionById.get(ans.answerOptionId)
+        if (!opt || opt.questionId !== ans.questionId) throw QuizAnswerInvalidException
+      }
+
+      let correctCount = 0
+      for (const ans of normalizedAnswers) {
+        if (optionById.get(ans.answerOptionId)?.isCorrect) correctCount += 1
+      }
+
+      let scorePct = 0
+      scorePct = Number(((correctCount / totalQuestions) * 100).toFixed(2))
+      if (scorePct < 0) scorePct = 0
+      if (scorePct > 100) scorePct = 100
+
+      const attempt = await tx.quizAttempt.create({
+        data: {
+          quizId: quiz.id,
+          userId,
+          score: new Prisma.Decimal(scorePct),
+          completedAt: new Date(),
+          createdById: userId,
+          updatedById: userId,
+        },
+        select: ATTEMPT_PUBLIC_SELECT,
+      })
+
+      if (normalizedAnswers.length > 0) {
+        await tx.quizUserAnswer.createMany({
+          data: normalizedAnswers.map((ans) => ({
+            attemptId: attempt.id,
+            questionId: ans.questionId,
+            answerOptionId: ans.answerOptionId,
+            createdById: userId,
+          })),
+        })
+      }
+
+      return {
+        id: attempt.id,
+        quizId: attempt.quizId,
+        userId: attempt.userId,
+        score: Number(attempt.score),
+        completedAt: attempt.completedAt,
+        createdAt: attempt.createdAt,
+        updatedAt: attempt.updatedAt,
+        totalQuestions,
+        correctCount,
+      }
+    })
   }
 }
