@@ -166,7 +166,6 @@ export class PermissionController {
    */
   @Auth([AuthTypes.BEARER])
   @Get()
-  @RequireClientRole()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Get all permissions',
