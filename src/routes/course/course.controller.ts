@@ -51,7 +51,6 @@ export class CourseController {
 
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
   @Post()
-  @RequireSellerRole()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create course',
@@ -318,7 +317,6 @@ export class CourseController {
    * @returns The updated course's ID, status, and updatedAt timestamp
    */
   @Auth([AuthTypes.BEARER, AuthTypes.APIKey], { condition: ConditionGuard.OR })
-  @RequireAdminRole()
   @Patch(':id/status')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
