@@ -387,7 +387,7 @@ model Course {
   cart               Cart[]            @relation("CourseCart")
   feedback           Feedback[]        @relation("courseFeedback")
   qaThreads          QaThread[]
-
+  recommendedInMessages MessageCourseRecommendation[]
   @@index([createdAt])
   @@index([categoryId])
   @@index([teacherId])
@@ -1492,14 +1492,27 @@ model Message {
   messageReactions MessageReaction[]
   replies          Message[]         @relation("MessageReplies")
   MessagePin       MessagePin[]
-
+  recommendations MessageCourseRecommendation[]
   @@index([conversationId, sentAt], name: "message_conversation_time_index")
   @@index([senderId], name: "message_sender_index")
   @@index([replyToMessageId], name: "message_reply_index")
   @@index([isDeleted], name: "message_deleted_index")
   @@index([messageType], name: "message_type_index")
 }
+model MessageCourseRecommendation {
+  id        Int      @id @default(autoincrement())
+  messageId Int
+  courseId  Int
+  rank      Int      @default(0)
+  createdAt DateTime @default(now())
 
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, courseId])
+  @@index([messageId])
+  @@index([courseId])
+}
 model MessageRead {
   id        Int      @id @default(autoincrement())
   message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
